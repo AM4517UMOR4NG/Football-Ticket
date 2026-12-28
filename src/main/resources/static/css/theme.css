@@ -1,4 +1,4 @@
-/* FootballTix — Matchday Editorial Design System (Zero Purple / Flat Athletic Sharpness) */
+/* FootballTix base theme and design tokens */
 :root {
     --ft-font: 'Barlow', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
     --ft-font-display: 'Barlow Condensed', 'Barlow', sans-serif;
@@ -41,7 +41,7 @@ h1, h2, .ft-display {
 }
 
 /* =========================================================
-   ANTI-SLOP GEOMETRY & SURFACE NORMALIZATION
+   SURFACE AND BORDER DEFAULTS
    ========================================================= */
 .rounded-3xl {
     border-radius: var(--ft-radius-card) !important;
@@ -536,7 +536,7 @@ footer.ft-footer {
 }
 
 /* =========================================================
-   DARK MODE (NEUTRAL OBSIDIAN CARBON — ZERO BLUE-PURPLE TINT)
+   DARK MODE TOKENS
    ========================================================= */
 html.dark {
     --ft-bg: #0c0e10;

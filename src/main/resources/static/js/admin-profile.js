@@ -1,5 +1,5 @@
 /**
- * FootballTix — Admin Profile Controller
+ * FootballTix Admin Profile Controller
  * Integrates with /api/admin/profile, /api/admin/stats, /api/admin/users/search,
  * /api/admin/users/{id}, /api/admin/audit-logs, /api/admin/system/maintenance,
  * /api/admin/security/force-logout-all, and /api/profile/change-password.
@@ -39,9 +39,9 @@
     }
 
     function formatDateTime(isoValue) {
-        if (!isoValue) return '—';
+        if (!isoValue) return '-';
         const d = new Date(isoValue);
-        if (Number.isNaN(d.getTime())) return '—';
+        if (Number.isNaN(d.getTime())) return '-';
         return d.toLocaleDateString('id-ID', {
             day: '2-digit',
             month: 'short',
@@ -138,11 +138,11 @@
 
         document.getElementById('admin-avatar-initials').textContent = getInitials(admin.fullName, admin.username);
         document.getElementById('admin-name').textContent = displayName || 'System Administrator';
-        document.getElementById('admin-email').textContent = admin.email || '—';
+        document.getElementById('admin-email').textContent = admin.email || '-';
         document.getElementById('admin-access-badge').textContent = admin.permissions || 'Full Access';
         document.getElementById('last-login').textContent = `Last login: ${formatDateTime(admin.lastLogin)}`;
 
-        document.getElementById('sidebar-employee-id').textContent = admin.employeeId || '—';
+        document.getElementById('sidebar-employee-id').textContent = admin.employeeId || '-';
         document.getElementById('sidebar-department').textContent = admin.department || 'Administration';
 
         document.getElementById('admin-fullname').value = admin.fullName || '';
@@ -152,10 +152,10 @@
         document.getElementById('admin-address').value = admin.address || '';
 
         document.getElementById('admin-role').value = admin.adminLevel || admin.role || 'ADMIN';
-        document.getElementById('admin-employee-id').value = admin.employeeId || '—';
-        document.getElementById('admin-department').value = admin.department || '—';
-        document.getElementById('admin-office').value = admin.officeLocation || '—';
-        document.getElementById('admin-schedule').value = admin.workSchedule || '—';
+        document.getElementById('admin-employee-id').value = admin.employeeId || '-';
+        document.getElementById('admin-department').value = admin.department || '-';
+        document.getElementById('admin-office').value = admin.officeLocation || '-';
+        document.getElementById('admin-schedule').value = admin.workSchedule || '-';
         document.getElementById('admin-permissions').value = admin.permissions || 'Full Access';
     }
 
@@ -331,15 +331,15 @@
                 </div>
                 <div class="ft-stat-row">
                     <span class="ft-stat-label">Full Name</span>
-                    <span class="font-bold">${escapeHtml(user.fullName || '—')}</span>
+                    <span class="font-bold">${escapeHtml(user.fullName || '-')}</span>
                 </div>
                 <div class="ft-stat-row">
                     <span class="ft-stat-label">Username</span>
-                    <span class="font-mono font-semibold">@${escapeHtml(user.username || '—')}</span>
+                    <span class="font-mono font-semibold">@${escapeHtml(user.username || '-')}</span>
                 </div>
                 <div class="ft-stat-row">
                     <span class="ft-stat-label">Email</span>
-                    <span class="font-medium">${escapeHtml(user.email || '—')}</span>
+                    <span class="font-medium">${escapeHtml(user.email || '-')}</span>
                 </div>
                 <div class="ft-stat-row">
                     <span class="ft-stat-label">Role</span>

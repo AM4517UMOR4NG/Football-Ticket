@@ -1,5 +1,5 @@
 /**
- * FootballTix — User Profile Controller
+ * FootballTix User Profile Controller
  * Integrates with /api/profile, /api/profile/stats, /api/profile/change-password,
  * /api/bookings/my-bookings, and /api/bookings/{id}/cancel.
  */
@@ -34,9 +34,9 @@
     }
 
     function formatDate(isoValue, includeTime) {
-        if (!isoValue) return '—';
+        if (!isoValue) return '-';
         const d = new Date(isoValue);
-        if (Number.isNaN(d.getTime())) return '—';
+        if (Number.isNaN(d.getTime())) return '-';
         if (includeTime) {
             return d.toLocaleDateString('id-ID', {
                 day: '2-digit',
