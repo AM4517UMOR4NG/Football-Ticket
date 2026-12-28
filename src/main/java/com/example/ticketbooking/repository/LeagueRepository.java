@@ -3,6 +3,7 @@ package com.example.ticketbooking.repository;
 import com.example.ticketbooking.entity.League;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 
 import java.util.List;
@@ -20,9 +21,9 @@ public interface LeagueRepository extends JpaRepository<League, Long> {
     @Query("SELECT l FROM League l WHERE l.status = 'ACTIVE' ORDER BY l.name")
     List<League> findActiveLeagues();
 
-    @Query("SELECT l FROM League l WHERE l.name LIKE %:searchTerm% OR l.country LIKE %:searchTerm%")
-    List<League> searchLeagues(String searchTerm);
+    @Query("SELECT l FROM League l WHERE LOWER(l.name) LIKE LOWER(CONCAT('%', :searchTerm, '%')) OR LOWER(l.country) LIKE LOWER(CONCAT('%', :searchTerm, '%'))")
+    List<League> searchLeagues(@Param("searchTerm") String searchTerm);
 
     @Query("SELECT COUNT(e) FROM Event e WHERE e.league.id = :leagueId")
-    Long countEventsByLeagueId(Long leagueId);
+    Long countEventsByLeagueId(@Param("leagueId") Long leagueId);
 }
