@@ -194,7 +194,7 @@
                             <span class="ft-brand-name" style="color:#ffffff;">Football<span style="color:#0e9f57;">Tix</span></span>
                         </a>
                         <p class="text-sm text-neutral-400 leading-relaxed max-w-xs mt-3">
-                            Official matchday box office for verified European football tickets — clear pricing, live seat inventory, instant QR entry.
+                            Official matchday box office for verified European football tickets with clear pricing, live seat inventory, instant QR entry.
                         </p>
                     </div>
 

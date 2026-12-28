@@ -1,0 +1,33 @@
+.PHONY: help run test build audit lint-js check docker-up docker-down clean
+
+MVNW := ./mvnw
+
+help: ## Show available developer tasks
+	@grep -E '^[a-zA-Z_-]+:.*?## .*$$' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*?## "}; {printf "  \033[32m%-14s\033[0m %s\n", $$1, $$2}'
+
+run: ## Run FootballTix locally via Spring Boot Maven Wrapper
+	$(MVNW) spring-boot:run
+
+test: ## Run full JUnit and Spring Boot integration test suite
+	$(MVNW) -B test
+
+build: ## Build runnable Spring Boot JAR (skipping tests)
+	$(MVNW) -B package -DskipTests
+
+audit: ## Run defensive static security and hardening audit (SAST)
+	python3 scripts/security-audit.py --fail-on MEDIUM
+
+lint-js: ## Validate JavaScript syntax across all static frontend modules
+	@for f in src/main/resources/static/js/*.js; do node --check "$$f" || exit 1; done
+	@echo "All frontend JavaScript modules passed syntax validation."
+
+check: test lint-js audit ## Run complete local CI verification (tests + JS syntax + SAST audit)
+
+docker-up: ## Build and start FootballTix via Docker Compose
+	docker compose up --build
+
+docker-down: ## Stop and remove Docker Compose containers
+	docker compose down
+
+clean: ## Clean Maven build artifacts
+	$(MVNW) -B clean

@@ -545,7 +545,7 @@ class SecurityAuditor:
                     "MEDIUM",
                     sec_cfg,
                     1,
-                    "Missing defense-in-depth HTTP security headers (CSP / Permissions-Policy / HSTS)",
+                    "Missing required HTTP security headers (CSP / Permissions-Policy / HSTS)",
                     "Expected contentSecurityPolicy, Permissions-Policy, and httpStrictTransportSecurity in SecurityConfig.",
                     "Configure CSP, Permissions-Policy, and HSTS headers in SecurityConfig.filterChain.",
                 )
@@ -1254,7 +1254,7 @@ def print_terminal_report(auditor: SecurityAuditor, use_color: bool = True) -> N
     if auditor.findings:
         print(c("BOLD", "\n[Findings Detail]"))
         for f in auditor.findings:
-            print(f"\n  [{c(f.severity, f.severity)}] {f.rule_id} — {f.title}")
+            print(f"\n  [{c(f.severity, f.severity)}] {f.rule_id} | {f.title}")
             print(f"    Location    : {f.file}:{f.line}")
             print(f"    Detail      : {f.detail}")
             print(f"    Remediation : {f.remediation}")

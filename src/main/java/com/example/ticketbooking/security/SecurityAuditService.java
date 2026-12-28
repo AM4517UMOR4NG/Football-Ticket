@@ -41,7 +41,7 @@ public class SecurityAuditService {
     }
 
     public void logAdminSecurityAction(String action, String actorUsername, String details) {
-        recordEvent("WARNING", action + (details != null && !details.isBlank() ? " — " + details : ""),
+        recordEvent("WARNING", action + (details != null && !details.isBlank() ? ": " + details : ""),
                 actorUsername != null ? actorUsername : "admin", "system");
         securityLogger.warn("ADMIN_SECURITY_ACTION - Action: {}, Actor: {}, Details: {}, Timestamp: {}",
                 action, actorUsername, details, LocalDateTime.now());
