@@ -82,6 +82,7 @@ public class UserService {
         return bookingRepository.findByUser_Id(userId).stream()
                 .filter(booking -> booking.getStatus() == Booking.BookingStatus.CONFIRMED ||
                         booking.getStatus() == Booking.BookingStatus.COMPLETED)
+                .filter(booking -> booking.getTotalAmount() != null)
                 .mapToDouble(booking -> booking.getTotalAmount().doubleValue())
                 .sum();
     }
@@ -169,7 +170,13 @@ public class UserService {
     }
 
     public User getCurrentUser() {
-        Object principal = SecurityContextHolder.getContext().getAuthentication().getPrincipal();
+        var authentication = SecurityContextHolder.getContext().getAuthentication();
+        if (authentication == null || !authentication.isAuthenticated()
+                || authentication.getPrincipal() == null
+                || "anonymousUser".equals(authentication.getPrincipal())) {
+            throw new IllegalStateException("No authenticated user found");
+        }
+        Object principal = authentication.getPrincipal();
         String username;
         if (principal instanceof UserDetails) {
             username = ((UserDetails) principal).getUsername();
