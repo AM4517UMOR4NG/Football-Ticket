@@ -5,6 +5,8 @@ import com.example.ticketbooking.repository.LeagueRepository;
 import com.example.ticketbooking.repository.UserRepository;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import org.flywaydb.core.Flyway;
+import org.flywaydb.core.api.MigrationInfo;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
@@ -38,8 +40,20 @@ class TicketBookingApplicationTests {
 	@Autowired
 	private UserRepository userRepository;
 
+	@Autowired
+	private Flyway flyway;
+
 	@Test
 	void contextLoads() {
+	}
+
+	@Test
+	void flywaySchemaMigrationAppliedAndValidated() {
+		MigrationInfo current = flyway.info().current();
+		assertThat(current).isNotNull();
+		assertThat(current.getVersion().getVersion()).isEqualTo("1");
+		assertThat(current.getScript()).isEqualTo("V1__init_schema.sql");
+		assertThat(current.getState().isApplied()).isTrue();
 	}
 
 	@Test
