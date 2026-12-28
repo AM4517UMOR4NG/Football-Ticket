@@ -65,7 +65,8 @@ public class PaymentController {
     public ResponseEntity<?> getClientKey() {
         return ResponseEntity.ok(Map.of(
                 "clientKey", midtransService.getClientKey() != null ? midtransService.getClientKey() : "",
-                "configured", midtransService.isConfigured()));
+                "configured", midtransService.isConfigured(),
+                "isProduction", midtransService.isProduction()));
     }
 
     /**
@@ -108,7 +109,7 @@ public class PaymentController {
         logger.info("Verified Midtrans notification - orderId: {}, status: {}, fraud: {}, payment: {}",
                 orderId, transactionStatus, fraudStatus, paymentType);
 
-        Optional<Booking> bookingOpt = bookingRepository.findByBookingReference(orderId);
+        Optional<Booking> bookingOpt = bookingRepository.findByBookingReferenceForUpdate(orderId);
         if (bookingOpt.isEmpty()) {
             logger.warn("Booking not found for orderId: {}", orderId);
             return ResponseEntity.status(HttpStatus.NOT_FOUND)
@@ -143,6 +144,7 @@ public class PaymentController {
      * Authenticated owner or staff can check booking payment status from DB.
      */
     @GetMapping("/status/{bookingReference}")
+    @Transactional(readOnly = true)
     public ResponseEntity<?> getPaymentStatus(@PathVariable String bookingReference) {
         User currentUser = getAuthenticatedUser();
         if (currentUser == null) {
@@ -180,7 +182,7 @@ public class PaymentController {
             return ResponseEntity.status(HttpStatus.UNAUTHORIZED).body(Map.of("error", "Not authenticated"));
         }
 
-        Optional<Booking> bookingOpt = bookingRepository.findByBookingReference(orderId);
+        Optional<Booking> bookingOpt = bookingRepository.findByBookingReferenceForUpdate(orderId);
         if (bookingOpt.isEmpty()) {
             return ResponseEntity.notFound().build();
         }
@@ -192,12 +194,14 @@ public class PaymentController {
         }
 
         if (!midtransService.isConfigured()) {
-            if (allowSimulation && booking.getStatus() == Booking.BookingStatus.PENDING) {
-                booking.setStatus(Booking.BookingStatus.CONFIRMED);
-                booking.setPaymentDate(LocalDateTime.now());
-                booking.setPaymentType("dev_simulation");
-                bookingRepository.save(booking);
-                logger.info("Booking {} confirmed via explicit dev simulation mode", orderId);
+            if (allowSimulation) {
+                if (booking.getStatus() == Booking.BookingStatus.PENDING) {
+                    booking.setStatus(Booking.BookingStatus.CONFIRMED);
+                    booking.setPaymentDate(LocalDateTime.now());
+                    booking.setPaymentType("dev_simulation");
+                    bookingRepository.save(booking);
+                    logger.info("Booking {} confirmed via explicit dev simulation mode", orderId);
+                }
                 return ResponseEntity.ok(Collections.singletonMap("status", booking.getStatus().toString()));
             }
             return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE)
@@ -231,6 +235,13 @@ public class PaymentController {
 
     private void applyMidtransTransactionStatus(Booking booking, String transactionStatus,
             String fraudStatus, String paymentType) {
+        if (booking.getStatus() == Booking.BookingStatus.COMPLETED
+                || booking.getStatus() == Booking.BookingStatus.CANCELLED) {
+            logger.warn("Ignoring Midtrans status '{}' for booking {} already in terminal state {}",
+                    transactionStatus, booking.getBookingReference(), booking.getStatus());
+            return;
+        }
+
         switch (transactionStatus.toLowerCase(Locale.ROOT)) {
             case "capture":
                 if ("accept".equalsIgnoreCase(fraudStatus)) {
@@ -239,7 +250,7 @@ public class PaymentController {
                     booking.setPaymentType(paymentType);
                 } else if ("deny".equalsIgnoreCase(fraudStatus)) {
                     cancelAndRestoreSeats(booking);
-                } else {
+                } else if (booking.getStatus() != Booking.BookingStatus.CONFIRMED) {
                     booking.setStatus(Booking.BookingStatus.PENDING);
                     booking.setPaymentType(paymentType);
                 }
@@ -267,7 +278,8 @@ public class PaymentController {
     }
 
     private void cancelAndRestoreSeats(Booking booking) {
-        if (booking.getStatus() != Booking.BookingStatus.CANCELLED) {
+        if (booking.getStatus() != Booking.BookingStatus.CANCELLED
+                && booking.getStatus() != Booking.BookingStatus.COMPLETED) {
             booking.setStatus(Booking.BookingStatus.CANCELLED);
             if (booking.getEvent() != null && booking.getEvent().getId() != null) {
                 Event event = eventRepository.findByIdForUpdate(booking.getEvent().getId())
