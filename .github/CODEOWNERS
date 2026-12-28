@@ -1,0 +1,8 @@
+# Default code owner for FootballTix
+* @AM4517UMOR4NG
+
+# Security-critical paths require maintainer review
+/src/main/java/com/example/ticketbooking/security/ @AM4517UMOR4NG
+/src/main/java/com/example/ticketbooking/config/   @AM4517UMOR4NG
+/scripts/security-audit.py                         @AM4517UMOR4NG
+/.github/                                          @AM4517UMOR4NG
