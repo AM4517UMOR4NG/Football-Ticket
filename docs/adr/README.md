@@ -1,0 +1,9 @@
+# Architecture Decision Records
+
+Key engineering trade-offs made in FootballTix are documented here so contributors can see why the backend is structured the way it is.
+
+| ADR | Title | Status |
+| --- | --- | --- |
+| [001](001-pessimistic-seat-locking.md) | Pessimistic Row Locking for Seat Inventory | Accepted |
+| [002](002-jwt-revocation-and-qr-hmac.md) | Stateless JWT Revocation and HMAC-Signed QR Passes | Accepted |
+| [003](003-midtrans-webhook-integrity.md) | Midtrans Webhook Verification and Terminal-State Idempotency | Accepted |
