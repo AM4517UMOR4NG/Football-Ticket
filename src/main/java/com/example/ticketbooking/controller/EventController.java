@@ -1,6 +1,7 @@
 package com.example.ticketbooking.controller;
 
 import com.example.ticketbooking.dto.EventDTO;
+import com.example.ticketbooking.exception.ResourceNotFoundException;
 import com.example.ticketbooking.service.EventService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
@@ -72,7 +73,7 @@ public class EventController {
         try {
             EventDTO event = eventService.getEventById(id);
             return ResponseEntity.ok(event);
-        } catch (RuntimeException e) {
+        } catch (ResourceNotFoundException e) {
             return ResponseEntity.notFound().build();
         }
     }
@@ -85,11 +86,15 @@ public class EventController {
         Map<String, Object> stats = Map.of(
                 "totalEvents", allEvents.size(),
                 "upcomingEvents", upcomingEvents.size(),
-                "totalSeats", allEvents.stream().mapToInt(EventDTO::totalSeats).sum(),
+                "totalSeats", allEvents.stream()
+                        .mapToInt(e -> e.totalSeats() != null ? e.totalSeats() : 0)
+                        .sum(),
                 "availableSeats", allEvents.stream()
-                        .mapToInt(e -> e.availableSeats() != null ? e.availableSeats() : e.totalSeats())
+                        .mapToInt(e -> e.availableSeats() != null ? e.availableSeats()
+                                : (e.totalSeats() != null ? e.totalSeats() : 0))
                         .sum(),
                 "averagePrice", allEvents.stream()
+                        .filter(e -> e.price() != null)
                         .mapToDouble(e -> e.price().doubleValue())
                         .average()
                         .orElse(0.0));
@@ -114,6 +119,8 @@ public class EventController {
         try {
             eventService.updateEvent(id, eventDTO);
             return ResponseEntity.ok("Event updated successfully");
+        } catch (ResourceNotFoundException e) {
+            return ResponseEntity.notFound().build();
         } catch (Exception e) {
             return ResponseEntity.badRequest().body("Failed to update event: " + e.getMessage());
         }
@@ -125,6 +132,8 @@ public class EventController {
         try {
             eventService.deleteEvent(id);
             return ResponseEntity.ok("Event deleted successfully");
+        } catch (ResourceNotFoundException e) {
+            return ResponseEntity.notFound().build();
         } catch (Exception e) {
             return ResponseEntity.badRequest().body("Failed to delete event: " + e.getMessage());
         }
