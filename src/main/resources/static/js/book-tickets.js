@@ -423,14 +423,15 @@ async function handleConfirmBooking() {
         });
 
         if (!response.ok) {
-            const errText = await response.text().catch(() => '');
-            throw new Error('Failed to create booking: ' + errText);
+            const errBody = await response.json().catch(() => null);
+            const errMsg = errBody?.message || errBody?.error || 'Failed to create booking';
+            throw new Error(errMsg);
         }
 
         const booking = await response.json();
 
         // Check if we got a Snap token for Midtrans payment
-        if (booking.snapToken) {
+        if (booking.snapToken && window.snap && typeof window.snap.pay === 'function') {
             // Function to sync status with backend
             const syncStatus = async (orderId) => {
                 try {
@@ -475,6 +476,8 @@ async function handleConfirmBooking() {
                     confirmBooking.textContent = originalText;
                 }
             });
+        } else if (booking.redirectUrl) {
+            window.location.href = booking.redirectUrl;
         } else {
             // Midtrans Snap token not returned (gateway not configured or unavailable)
             let confirmed = false;
@@ -503,24 +506,33 @@ async function handleConfirmBooking() {
 
     } catch (error) {
         console.error('Error creating booking:', error);
-        showError('Failed to create booking. Please try again.');
+        showError(error?.message || 'Failed to create booking. Please try again.');
 
         confirmBooking.disabled = false;
         confirmBooking.textContent = 'Confirm Booking';
     }
 }
 
-/* Initialize Midtrans Snap client key */
+/* Dynamically load Midtrans Snap.js with live client key and environment */
 async function initMidtransSnap() {
     try {
         const response = await fetch(`${API_BASE_URL}/payments/client-key`);
-        if (response.ok) {
-            const data = await response.json();
-            const snapScript = document.querySelector('script[src*="midtrans"]');
-            if (snapScript && data.clientKey) {
-                snapScript.setAttribute('data-client-key', data.clientKey);
-            }
-        }
+        if (!response.ok) return;
+        const data = await response.json();
+        if (!data.configured || !data.clientKey) return;
+        if (document.querySelector('script[data-midtrans-snap="true"]')) return;
+
+        await new Promise((resolve) => {
+            const script = document.createElement('script');
+            script.src = data.isProduction
+                ? 'https://app.midtrans.com/snap/snap.js'
+                : 'https://app.sandbox.midtrans.com/snap/snap.js';
+            script.setAttribute('data-client-key', data.clientKey);
+            script.setAttribute('data-midtrans-snap', 'true');
+            script.onload = resolve;
+            script.onerror = resolve;
+            document.head.appendChild(script);
+        });
     } catch (e) {
         console.warn('Could not load Midtrans client key:', e);
     }
@@ -724,18 +736,19 @@ function showSuccess(message) {
     setTimeout(() => notification.remove(), 3000);
 }
 
-/* OPTIONAL toast fallback if showToast exists elsewhere */
 function showToast(message, type = 'info') {
-    if (typeof window.showToast === 'function') {
-        window.showToast(message, type);
-        return;
-    }
-    // fallback: small ephemeral box
     const t = document.createElement('div');
-    t.className = `fixed bottom-6 right-6 px-4 py-2 rounded shadow z-50 ${type === 'warning' ? 'bg-yellow-500' : 'bg-gray-800 text-white'}`;
+    const bgClass = type === 'warning'
+        ? 'bg-yellow-500 text-gray-900'
+        : type === 'error'
+            ? 'bg-red-600 text-white'
+            : type === 'success'
+                ? 'bg-green-600 text-white'
+                : 'bg-gray-800 text-white';
+    t.className = `fixed bottom-6 right-6 px-4 py-2 rounded shadow-lg z-50 ${bgClass}`;
     t.textContent = message;
     document.body.appendChild(t);
-    setTimeout(() => t.remove(), 3000);
+    setTimeout(() => t.remove(), 3500);
 }
 
 /* Utilities used from events.js - keep these if not already defined elsewhere */
