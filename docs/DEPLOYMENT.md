@@ -21,15 +21,16 @@ Run the application with the `prod` Spring profile (`SPRING_PROFILES_ACTIVE=prod
 | `GOOGLE_CLIENT_ID` | Optional | Google OAuth2 Web Client ID (leave empty to disable Google Sign-In) |
 | `TRUST_PROXY_HEADERS` | Reverse proxy only | Set `true` only behind a trusted reverse proxy that overwrites `X-Forwarded-For` |
 
-## 2. External Database (Recommended for Production)
+## 2. Database and Flyway Migrations
 
-Local development uses H2 in-memory storage (`jdbc:h2:mem:testdb`). For persistent production deployments, add the PostgreSQL JDBC driver in `pom.xml` and supply datasource credentials via environment variables:
+Local `./mvnw spring-boot:run` uses H2 in-memory storage, while `docker compose up --build` boots a persistent **PostgreSQL 16** container (`postgres` profile). In both modes, Flyway automatically executes `src/main/resources/db/migration/V1__init_schema.sql` and Hibernate verifies schema parity via `spring.jpa.hibernate.ddl-auto=validate`.
+
+For managed PostgreSQL in production (`SPRING_PROFILES_ACTIVE=prod`), provide:
 
 ```bash
 SPRING_DATASOURCE_URL=jdbc:postgresql://db-host:5432/footballtix
 SPRING_DATASOURCE_USERNAME=footballtix
 SPRING_DATASOURCE_PASSWORD=<strong-password>
-SPRING_JPA_HIBERNATE_DDL_AUTO=validate
 ```
 
 ## 3. Running the Container Image
