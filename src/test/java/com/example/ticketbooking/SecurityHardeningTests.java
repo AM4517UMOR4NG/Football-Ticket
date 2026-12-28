@@ -404,6 +404,144 @@ class SecurityHardeningTests {
                 .isEqualTo(Booking.BookingStatus.COMPLETED);
     }
 
+    @Test
+    void passwordChangeImmediatelyRevokesOldJwtTokens() throws Exception {
+        User user = registerAndFetchUser("pwrev", "Strong#Pass92");
+        String oldToken = loginAndGetToken(user.getUsername(), "Strong#Pass92");
+
+        mockMvc.perform(get("/api/auth/verify")
+                        .header("Authorization", "Bearer " + oldToken))
+                .andExpect(status().isOk());
+
+        mockMvc.perform(post("/api/profile/change-password")
+                        .header("Authorization", "Bearer " + oldToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of(
+                                "currentPassword", "Strong#Pass92",
+                                "newPassword", "NewStrong#Pass99"
+                        ))))
+                .andExpect(status().isOk());
+
+        // Previously issued token must now be rejected with 401
+        mockMvc.perform(get("/api/auth/verify")
+                        .header("Authorization", "Bearer " + oldToken))
+                .andExpect(status().isUnauthorized());
+
+        // Re-authenticating with the new password yields a valid token
+        String freshToken = loginAndGetToken(user.getUsername(), "NewStrong#Pass99");
+        mockMvc.perform(get("/api/auth/verify")
+                        .header("Authorization", "Bearer " + freshToken))
+                .andExpect(status().isOk());
+    }
+
+    @Test
+    void forceLogoutAllRevokesActiveTokensAndMaintenanceAndAuditLogsAreReal() throws Exception {
+        User fan = registerAndFetchUser("revfan", "Strong#Pass92");
+        String fanToken = loginAndGetToken(fan.getUsername(), "Strong#Pass92");
+        String adminToken = loginAndGetToken("Alogo12", "Alogo.situ24");
+
+        // Trigger real force-logout-all
+        mockMvc.perform(post("/api/admin/security/force-logout-all")
+                        .header("Authorization", "Bearer " + adminToken))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.revokedBeforeMs").isNumber());
+
+        // Both previously issued tokens must immediately fail with 401
+        mockMvc.perform(get("/api/auth/verify")
+                        .header("Authorization", "Bearer " + fanToken))
+                .andExpect(status().isUnauthorized());
+
+        mockMvc.perform(get("/api/admin/stats")
+                        .header("Authorization", "Bearer " + adminToken))
+                .andExpect(status().isUnauthorized());
+
+        // Fresh admin login works and audit logs contain real recorded FORCE_LOGOUT_ALL event
+        String freshAdminToken = loginAndGetToken("Alogo12", "Alogo.situ24");
+        mockMvc.perform(get("/api/admin/audit-logs")
+                        .header("Authorization", "Bearer " + freshAdminToken))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[*].message",
+                        org.hamcrest.Matchers.hasItem(org.hamcrest.Matchers.containsString("FORCE_LOGOUT_ALL"))));
+
+        // Maintenance mode blocks public APIs with 503 while keeping admin APIs accessible
+        try {
+            mockMvc.perform(post("/api/admin/system/maintenance")
+                            .header("Authorization", "Bearer " + freshAdminToken)
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content("{\"enabled\":true}"))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.maintenanceMode").value(true));
+
+            mockMvc.perform(get("/api/events"))
+                    .andExpect(status().isServiceUnavailable());
+
+            mockMvc.perform(get("/api/admin/stats")
+                            .header("Authorization", "Bearer " + freshAdminToken))
+                    .andExpect(status().isOk());
+        } finally {
+            mockMvc.perform(post("/api/admin/system/maintenance")
+                            .header("Authorization", "Bearer " + freshAdminToken)
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content("{\"enabled\":false}"))
+                    .andExpect(status().isOk());
+        }
+
+        mockMvc.perform(get("/api/events"))
+                .andExpect(status().isOk());
+    }
+
+    @Test
+    void pendingBookingCapAndStalePendingExpirationPreventSeatHoarding() throws Exception {
+        User hoarder = registerAndFetchUser("hoard", "Strong#Pass92");
+        String hoarderToken = loginAndGetToken(hoarder.getUsername(), "Strong#Pass92");
+        Event event = eventRepository.findAll().stream()
+                .filter(e -> e.getStatus() == Event.EventStatus.ACTIVE
+                        && e.getEventDate().isAfter(java.time.LocalDateTime.now())
+                        && e.getAvailableSeats() >= 10)
+                .findFirst()
+                .orElseThrow();
+
+        int seatsBefore = event.getAvailableSeats();
+        Long firstBookingId = null;
+
+        // Default cap is 5 PENDING bookings per user
+        for (int i = 0; i < 5; i++) {
+            MvcResult res = mockMvc.perform(post("/api/bookings")
+                            .header("Authorization", "Bearer " + hoarderToken)
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content(objectMapper.writeValueAsString(Map.of("eventId", event.getId(), "numberOfTickets", 1))))
+                    .andExpect(status().isOk())
+                    .andReturn();
+            if (firstBookingId == null) {
+                firstBookingId = objectMapper.readTree(res.getResponse().getContentAsString()).get("id").asLong();
+            }
+        }
+
+        // 6th unpaid pending booking must be blocked with 429 Too Many Requests
+        mockMvc.perform(post("/api/bookings")
+                        .header("Authorization", "Bearer " + hoarderToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of("eventId", event.getId(), "numberOfTickets", 1))))
+                .andExpect(status().isTooManyRequests());
+
+        // Backdate first pending booking past TTL and trigger scheduled cleanup
+        Booking stale = bookingRepository.findById(firstBookingId).orElseThrow();
+        stale.setBookingDate(java.time.LocalDateTime.now().minusMinutes(60));
+        bookingRepository.save(stale);
+
+        com.example.ticketbooking.service.BookingService bookingServiceBean =
+                applicationContext.getBean(com.example.ticketbooking.service.BookingService.class);
+        int expired = bookingServiceBean.expireStalePendingBookings();
+        assertThat(expired).isGreaterThanOrEqualTo(1);
+        assertThat(bookingRepository.findById(firstBookingId).orElseThrow().getStatus())
+                .isEqualTo(Booking.BookingStatus.CANCELLED);
+        assertThat(eventRepository.findById(event.getId()).orElseThrow().getAvailableSeats())
+                .isEqualTo(seatsBefore - 4);
+    }
+
+    @Autowired
+    private org.springframework.context.ApplicationContext applicationContext;
+
     private User registerAndFetchUser(String prefix, String password) throws Exception {
         String suffix = UUID.randomUUID().toString().substring(0, 6);
         String username = prefix + "_" + suffix;
