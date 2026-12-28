@@ -1,13 +1,21 @@
 // Configuration
 const apiConfig = {
-    baseUrl: 'http://localhost:8080/api',
-    fallbackUrl: 'http://localhost:8080/api'
+    baseUrl: '/api'
 };
 
 const redirectOptions = {
     primary: 'index.html',
     fallback: 'index.html'
 };
+
+function escapeHtml(text) {
+    return String(text ?? '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+}
 
 // DOM Elements
 const loginForm = document.getElementById('loginForm');
@@ -19,7 +27,7 @@ const alertDiv = document.getElementById('alert');
 
 // Enhanced UI interactions
 function initializeUI() {
-    // Auto-focus on email input
+    // Auto-focus on username input
     if (usernameInput) {
         usernameInput.focus();
     }
@@ -105,7 +113,7 @@ function showError(message) {
             </svg>
             <div style="flex: 1;">
                 <p style="font-weight: 600; margin-bottom: 4px;">Login Failed</p>
-                <p style="font-size: 14px; opacity: 0.9;">${message}</p>
+                <p style="font-size: 14px; opacity: 0.9;">${escapeHtml(message)}</p>
             </div>
             <button onclick="this.parentElement.parentElement.remove()" style="background: none; border: none; color: white; cursor: pointer; padding: 4px;">
                 <svg style="width: 16px; height: 16px;" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -189,7 +197,7 @@ function showSuccess(message) {
             </svg>
             <div style="flex: 1;">
                 <p style="font-weight: 600; margin-bottom: 4px;">Success!</p>
-                <p style="font-size: 14px; opacity: 0.9;">${message}</p>
+                <p style="font-size: 14px; opacity: 0.9;">${escapeHtml(message)}</p>
             </div>
         </div>
     `;
@@ -208,23 +216,30 @@ async function attemptLogin(apiUrl, loginData) {
 }
 
 function handleLoginSuccess(response) {
-    console.log('Login successful:', response.data);
+    const data = response.data || {};
+    const resolvedUserId = data.userId ?? data.id;
 
-    // Store data
-    if (response.data.accessToken) {
-        localStorage.setItem('accessToken', response.data.accessToken);
+    // Store data and clear any stale session expiry
+    localStorage.removeItem('sessionExpiry');
+    if (data.accessToken) {
+        localStorage.setItem('accessToken', data.accessToken);
     }
-    if (response.data.userId) {
-        localStorage.setItem('userId', response.data.userId);
+    if (resolvedUserId != null) {
+        localStorage.setItem('userId', String(resolvedUserId));
     }
-    if (response.data.user) {
-        localStorage.setItem('userData', JSON.stringify(response.data.user));
+    const userObj = data.user || {
+        id: resolvedUserId,
+        username: data.username,
+        email: data.email,
+        fullName: data.fullName,
+        role: data.role
+    };
+    localStorage.setItem('userData', JSON.stringify(userObj));
+    if (data.role) {
+        localStorage.setItem('userRole', data.role);
     }
-    if (response.data.role) {
-        localStorage.setItem('userRole', response.data.role);
-    }
-    if (response.data.username) {
-        localStorage.setItem('username', response.data.username);
+    if (data.username) {
+        localStorage.setItem('username', data.username);
     }
 
     localStorage.setItem('loginTime', new Date().toISOString());
@@ -245,7 +260,7 @@ if (loginForm) {
         const password = passwordInput ? passwordInput.value : '';
 
         if (!username || !password) {
-            showError('Please enter both email and password');
+            showError('Please enter both username and password');
             return;
         }
 
@@ -253,15 +268,7 @@ if (loginForm) {
         const loginData = { username, password };
 
         try {
-            let response;
-
-            try {
-                response = await attemptLogin(apiConfig.baseUrl, loginData);
-            } catch (primaryError) {
-                console.log('Primary API failed, trying fallback:', primaryError.message);
-                response = await attemptLogin(apiConfig.fallbackUrl, loginData);
-            }
-
+            const response = await attemptLogin(apiConfig.baseUrl, loginData);
             handleLoginSuccess(response);
 
         } catch (error) {
@@ -275,7 +282,7 @@ if (loginForm) {
                 const data = error.response.data;
 
                 if (status === 401) {
-                    errorMessage = 'Invalid email or password';
+                    errorMessage = 'Invalid username or password';
                 } else if (status === 429) {
                     errorMessage = 'Too many login attempts. Please try again later.';
                 } else if (data?.message) {
@@ -290,23 +297,29 @@ if (loginForm) {
     });
 }
 
-// Auto-login check
-window.addEventListener('load', () => {
+// Auto-login check (verify token with server to prevent stale-token redirect loops)
+window.addEventListener('load', async () => {
     initializeUI();
     initializeGoogleSignIn();
 
     const token = localStorage.getItem('accessToken');
-    const loginTime = localStorage.getItem('loginTime');
-
-    if (token && loginTime) {
-        const timeDiff = new Date() - new Date(loginTime);
-        const hoursDiff = timeDiff / (1000 * 60 * 60);
-
-        if (hoursDiff < 24) {
-            showSuccess('Welcome back! Redirecting...');
-            setTimeout(() => {
-                window.location.href = redirectOptions.primary;
-            }, 1500);
+    if (token) {
+        try {
+            const res = await axios.get(`${apiConfig.baseUrl}/auth/verify`, {
+                headers: { Authorization: `Bearer ${token}` },
+                timeout: 5000
+            });
+            if (res.status === 200 && res.data) {
+                showSuccess('Welcome back! Redirecting...');
+                setTimeout(() => {
+                    window.location.href = redirectOptions.primary;
+                }, 1000);
+            }
+        } catch (err) {
+            if (err?.response?.status === 401 || err?.response?.status === 403) {
+                ['accessToken', 'userId', 'userData', 'userRole', 'username', 'loginTime', 'sessionExpiry']
+                    .forEach(k => localStorage.removeItem(k));
+            }
         }
     }
 });
