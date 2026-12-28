@@ -1,10 +1,13 @@
 package com.example.ticketbooking.controller;
 
 import com.example.ticketbooking.dto.UserDTO;
+import com.example.ticketbooking.entity.Event;
 import com.example.ticketbooking.entity.User;
 import com.example.ticketbooking.entity.Booking;
+import com.example.ticketbooking.repository.EventRepository;
 import com.example.ticketbooking.repository.UserRepository;
 import com.example.ticketbooking.repository.BookingRepository;
+import com.example.ticketbooking.repository.WishlistRepository;
 import com.example.ticketbooking.dto.BookingAdminDTO;
 import com.example.ticketbooking.exception.ResourceNotFoundException;
 import lombok.RequiredArgsConstructor;
@@ -27,6 +30,8 @@ public class AdminDashboardController {
 
     private final UserRepository userRepository;
     private final BookingRepository bookingRepository;
+    private final EventRepository eventRepository;
+    private final WishlistRepository wishlistRepository;
 
     // User Analytics & Management
     @GetMapping("/users")
@@ -75,7 +80,13 @@ public class AdminDashboardController {
         if ("ADMIN".equalsIgnoreCase(target.getRole())) {
             return ResponseEntity.status(403).body(Map.of("error", "Cannot delete an ADMIN account"));
         }
-        userRepository.deleteById(id);
+        wishlistRepository.deleteByUser_Id(id);
+        wishlistRepository.flush();
+        List<Booking> userBookings = bookingRepository.findByUser_Id(id);
+        for (Booking booking : userBookings) {
+            restoreSeatsIfActive(booking);
+        }
+        userRepository.delete(target);
         return ResponseEntity.ok().build();
     }
 
@@ -118,10 +129,28 @@ public class AdminDashboardController {
     @DeleteMapping("/bookings/{id}")
     @Transactional
     public ResponseEntity<?> deleteBooking(@PathVariable Long id) {
-        if (!bookingRepository.existsById(id))
+        Booking booking = bookingRepository.findByIdForUpdate(id).orElse(null);
+        if (booking == null)
             return ResponseEntity.notFound().build();
-        bookingRepository.deleteById(id);
+        restoreSeatsIfActive(booking);
+        bookingRepository.delete(booking);
         return ResponseEntity.ok().build();
+    }
+
+    private void restoreSeatsIfActive(Booking booking) {
+        if ((booking.getStatus() == Booking.BookingStatus.PENDING
+                || booking.getStatus() == Booking.BookingStatus.CONFIRMED)
+                && booking.getEvent() != null
+                && booking.getEvent().getId() != null
+                && booking.getNumberOfTickets() != null) {
+            Event event = eventRepository.findByIdForUpdate(booking.getEvent().getId()).orElse(null);
+            if (event != null) {
+                int restoredSeats = Math.min(event.getTotalSeats(),
+                        event.getAvailableSeats() + booking.getNumberOfTickets());
+                event.setAvailableSeats(restoredSeats);
+                eventRepository.save(event);
+            }
+        }
     }
 
     private UserDTO convertToUserDto(User user) {
