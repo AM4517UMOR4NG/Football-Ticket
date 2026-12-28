@@ -1,14 +1,17 @@
 package com.example.ticketbooking.controller;
 
 import com.example.ticketbooking.entity.User;
+import com.example.ticketbooking.repository.UserRepository;
 import com.example.ticketbooking.service.UserService;
 import com.example.ticketbooking.dto.UserProfileDTO;
 import com.example.ticketbooking.dto.UserUpdateDTO;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.web.bind.annotation.*;
+import org.springframework.web.servlet.ModelAndView;
 
 import java.util.HashMap;
 import java.util.Map;
@@ -19,6 +22,7 @@ import java.util.Map;
 public class ProfileController {
 
     private final UserService userService;
+    private final UserRepository userRepository;
 
     @GetMapping
     public ResponseEntity<?> getCurrentUserProfile() {
@@ -62,16 +66,25 @@ public class ProfileController {
 
             // Update user fields
             if (updateDTO.fullName() != null) {
-                user.setFullName(updateDTO.fullName());
+                user.setFullName(updateDTO.fullName().trim());
             }
             if (updateDTO.email() != null) {
-                user.setEmail(updateDTO.email());
+                String trimmedEmail = updateDTO.email().trim();
+                if (trimmedEmail.isEmpty() || !trimmedEmail.contains("@")) {
+                    return ResponseEntity.badRequest().body(Map.of("error", "Please provide a valid email address"));
+                }
+                userRepository.findByEmail(trimmedEmail).ifPresent(other -> {
+                    if (!other.getId().equals(user.getId())) {
+                        throw new IllegalArgumentException("Email already registered");
+                    }
+                });
+                user.setEmail(trimmedEmail);
             }
             if (updateDTO.phone() != null) {
-                user.setPhone(updateDTO.phone());
+                user.setPhone(updateDTO.phone().trim());
             }
             if (updateDTO.address() != null) {
-                user.setAddress(updateDTO.address());
+                user.setAddress(updateDTO.address().trim());
             }
 
             User updatedUser = userService.updateUser(user);
@@ -149,12 +162,13 @@ public class ProfileController {
 
     // HTML page endpoints
     @GetMapping("/page")
-    public String getUserProfilePage() {
-        return "forward:/profile.html";
+    public ModelAndView getUserProfilePage() {
+        return new ModelAndView("forward:/profile.html");
     }
 
     @GetMapping("/admin/page")
-    public String getAdminProfilePage() {
-        return "forward:/admin-profile.html";
+    @PreAuthorize("hasRole('ADMIN')")
+    public ModelAndView getAdminProfilePage() {
+        return new ModelAndView("forward:/admin-profile.html");
     }
 }
