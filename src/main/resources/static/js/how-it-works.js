@@ -19,6 +19,9 @@ class AdvancedHowItWorks {
         this.eventBus = new EventTarget();
         this.animationQueue = [];
         this.intersectionObservers = new Map();
+        this.startTime = Date.now();
+        this.destroyed = false;
+        this.lastCursorTrailTime = 0;
         
         this.init();
     }
@@ -50,7 +53,6 @@ class AdvancedHowItWorks {
             { name: 'animations', fn: () => this.initSmartAnimations() },
             { name: 'interactions', fn: () => this.initAdvancedInteractions() },
             { name: 'particles', fn: () => this.initParticleSystem() },
-            { name: 'parallax', fn: () => this.initFluidParallax() },
             { name: 'audio', fn: () => this.initAudioSystem() },
             { name: 'theme', fn: () => this.initDynamicTheme() },
             { name: 'gestures', fn: () => this.initAdvancedGestures() }
@@ -70,78 +72,8 @@ class AdvancedHowItWorks {
     /* ==================== ADVANCED NAVIGATION ==================== */
     
     async initAdvancedNavigation() {
-        const nav = document.querySelector('nav');
-        if (!nav) return;
-
-        // Smart navigation with morphing background
-        this.createSmartNavbar(nav);
-        
-        // Advanced user menu with animations
-        await this.createAdvancedUserMenu();
-        
-        // Breadcrumb system
-        this.initDynamicBreadcrumbs();
-        
-        // Navigation shortcuts
-        this.initNavigationShortcuts();
-    }
-
-    createSmartNavbar(nav) {
-        // Add glassmorphism and smart hiding
-        nav.style.cssText += `
-            backdrop-filter: blur(20px) saturate(180%);
-            background: rgba(255, 255, 255, 0.8);
-            border-bottom: 1px solid rgba(255, 255, 255, 0.2);
-            transition: all 0.6s cubic-bezier(0.16, 1, 0.3, 1);
-            transform-origin: top;
-        `;
-
-        let lastScroll = 0;
-        let navVisible = true;
-
-        window.addEventListener('scroll', this.throttle(() => {
-            const currentScroll = window.pageYOffset;
-            const scrollDelta = currentScroll - lastScroll;
-            
-            // Smart hiding based on scroll direction and velocity
-            if (Math.abs(scrollDelta) > 5) {
-                if (scrollDelta > 0 && currentScroll > 100 && navVisible) {
-                    // Hide nav
-                    nav.style.transform = 'translateY(-100%) scaleY(0.8)';
-                    nav.style.opacity = '0';
-                    navVisible = false;
-                } else if (scrollDelta < 0 && !navVisible) {
-                    // Show nav
-                    nav.style.transform = 'translateY(0) scaleY(1)';
-                    nav.style.opacity = '1';
-                    navVisible = true;
-                }
-            }
-
-            // Dynamic blur intensity based on scroll
-            const blurIntensity = Math.min(25, currentScroll / 10);
-            nav.style.backdropFilter = `blur(${blurIntensity}px) saturate(${180 + currentScroll / 20}%)`;
-
-            lastScroll = currentScroll;
-        }, 16));
-    }
-
-    async createAdvancedUserMenu() {
-        const token = localStorage.getItem('accessToken');
-        if (!token) return;
-
-        const username = localStorage.getItem('username');
-        const userRole = localStorage.getItem('userRole');
-        const nav = document.querySelector('nav');
-        
-        if (!nav || nav.querySelector('#advanced-user-menu')) return;
-
-        // Add to nav
-        const navContainer = nav.querySelector('.nav-right') || nav.querySelector('.flex');
-        if (navContainer) {
-            navContainer.insertAdjacentHTML('beforeend', userMenuHTML);
-            this.initUserMenuInteractions();
-            this.addUserMenuStyles();
+        if (window.FootballTixLayout) {
+            window.FootballTixLayout.renderNavbar();
         }
     }
 
@@ -310,15 +242,6 @@ class AdvancedHowItWorks {
     initSmartAnimations() {
         // Create advanced intersection observer with predictive loading
         this.createSmartObserver();
-        
-        // Initialize morphing animations
-        this.initMorphingElements();
-        
-        // Setup scroll-triggered animations
-        this.initScrollAnimations();
-        
-        // Magnetic effects
-        this.initMagneticElements();
     }
 
     createSmartObserver() {
@@ -362,8 +285,8 @@ class AdvancedHowItWorks {
         element.classList.add('animated');
         
         const animationType = element.dataset.animation || 'fadeInUp';
-        const delay = parseInt(element.dataset.delay) || 0;
-        const stagger = parseInt(element.dataset.stagger) || 0;
+        const delay = parseInt(element.dataset.delay, 10) || 0;
+        const stagger = parseInt(element.dataset.stagger, 10) || 0;
         
         setTimeout(() => {
             this.playAnimation(element, animationType);
@@ -410,15 +333,6 @@ class AdvancedHowItWorks {
         
         // Advanced hover effects
         this.initAdvancedHovers();
-        
-        // Gesture controls
-        this.initGestureControls();
-        
-        // Smart tooltips
-        this.initSmartTooltips();
-        
-        // Interactive elements
-        this.initInteractiveElements();
     }
 
     initMagneticButtons() {
@@ -527,7 +441,7 @@ class AdvancedHowItWorks {
     }
 
     resizeParticleCanvas() {
-        const { canvas, ctx } = this.particleCanvas;
+        const { canvas } = this.particleCanvas;
         canvas.width = window.innerWidth;
         canvas.height = window.innerHeight;
         
@@ -537,7 +451,7 @@ class AdvancedHowItWorks {
 
     initParticles() {
         this.state.particles = [];
-        const particleCount = Math.min(50, window.innerWidth / 20);
+        const particleCount = Math.min(50, Math.floor(window.innerWidth / 20));
         
         for (let i = 0; i < particleCount; i++) {
             this.state.particles.push({
@@ -554,6 +468,7 @@ class AdvancedHowItWorks {
 
     startParticleAnimation() {
         const animate = () => {
+            if (this.destroyed) return;
             this.updateParticles();
             this.renderParticles();
             requestAnimationFrame(animate);
@@ -570,12 +485,12 @@ class AdvancedHowItWorks {
             particle.x += particle.vx;
             particle.y += particle.vy;
             
-            // Mouse interaction
+            // Mouse interaction (guard distance > 0 to avoid NaN)
             const dx = mousePosition.x - particle.x;
             const dy = mousePosition.y - particle.y;
             const distance = Math.sqrt(dx * dx + dy * dy);
             
-            if (distance < 100) {
+            if (distance > 0 && distance < 100) {
                 const force = (100 - distance) / 100;
                 particle.vx -= (dx / distance) * force * 0.01;
                 particle.vy -= (dy / distance) * force * 0.01;
@@ -700,21 +615,14 @@ class AdvancedHowItWorks {
     /* ==================== DYNAMIC THEME SYSTEM ==================== */
     
     initDynamicTheme() {
-        this.createThemeController();
+        this.updateThemeColors();
         this.initColorMorphing();
-        this.setupThemeTransitions();
-        this.initAdaptiveTheme();
     }
 
-    createThemeController() {
-        const themeController = document.createElement('div');
-        themeController.id = 'theme-controller';
-        themeController.innerHTML = `
-        `;
-
-        document.body.appendChild(themeController);
-        this.addThemeControllerStyles();
-        this.initThemeToggle();
+    setTheme(theme) {
+        this.state.theme = theme === 'dark' ? 'dark' : 'light';
+        document.documentElement.classList.toggle('dark', this.state.theme === 'dark');
+        this.updateThemeColors();
     }
     
     initColorMorphing() {
@@ -781,7 +689,6 @@ class AdvancedHowItWorks {
                 const deltaTime = touchEndTime - touchStartTime;
                 
                 const distance = Math.sqrt(deltaX * deltaX + deltaY * deltaY);
-                const velocity = distance / deltaTime;
                 
                 // Swipe gestures
                 if (distance > 50 && deltaTime < 500) {
@@ -808,43 +715,46 @@ class AdvancedHowItWorks {
             // Only handle shortcuts when not in input fields
             if (e.target.matches('input, textarea, [contenteditable]')) return;
 
-            const shortcuts = {
-                'KeyT': () => this.toggleTheme(),
-                'KeyS': () => this.toggleSound(),
-                'KeyF': () => this.toggleFullscreen(),
-                'KeyH': () => this.showHelp(),
-                'Escape': () => this.closeAllModals(),
-                'ArrowUp': () => this.scrollToTop(),
-                'ArrowDown': () => this.scrollToBottom()
-            };
+            if (e.code === 'Escape') {
+                this.closeAllModals();
+                return;
+            }
 
-            if (e.ctrlKey || e.metaKey) {
-                e.preventDefault();
-                shortcuts[e.code]?.();
+            // Use Alt+Shift for custom page shortcuts so standard Ctrl/Cmd browser shortcuts (Copy/Paste/Find/Reload/Tab) are never hijacked
+            if (e.altKey && e.shiftKey) {
+                const shortcuts = {
+                    'KeyT': () => this.toggleTheme(),
+                    'KeyS': () => this.toggleSound(),
+                    'KeyF': () => this.toggleFullscreen(),
+                    'KeyH': () => this.showHelp(),
+                    'ArrowUp': () => this.scrollToTop(),
+                    'ArrowDown': () => this.scrollToBottom()
+                };
+                if (shortcuts[e.code]) {
+                    e.preventDefault();
+                    shortcuts[e.code]();
+                }
             }
         });
     }
 
     setupMouseGestures() {
-        let mouseTrail = [];
-        
         document.addEventListener('mousemove', (e) => {
             this.state.mousePosition = { x: e.clientX, y: e.clientY };
-            
-            // Mouse trail for visual effects
-            mouseTrail.push({ x: e.clientX, y: e.clientY, time: Date.now() });
-            
-            // Keep only recent positions
-            mouseTrail = mouseTrail.filter(point => Date.now() - point.time < 1000);
-            
-            // Update cursor effects
             this.updateCursorEffects(e.clientX, e.clientY);
-        });
+        }, { passive: true });
     }
 
     updateCursorEffects(x, y) {
-        // Create cursor trail effect
-        if (this.state.reducedMotion) return;
+        if (this.state.reducedMotion || this.state.performanceMode !== 'high') return;
+
+        // Throttle cursor trail creation to prevent unbounded DOM churn on mousemove
+        const now = Date.now();
+        if (now - this.lastCursorTrailTime < 80) return;
+        this.lastCursorTrailTime = now;
+
+        const existingTrails = document.querySelectorAll('.cursor-trail');
+        if (existingTrails.length >= 10) return;
         
         const trail = document.createElement('div');
         trail.className = 'cursor-trail';
@@ -871,7 +781,6 @@ class AdvancedHowItWorks {
     initAIFeatures() {
         this.setupIntelligentTooltips();
         this.initAdaptiveBehavior();
-        this.setupSmartSuggestions();
     }
 
     setupIntelligentTooltips() {
@@ -898,6 +807,35 @@ class AdvancedHowItWorks {
         const enhancedText = this.enhanceTooltipText(tooltipText, context);
         
         this.createAdvancedTooltip(element, enhancedText);
+    }
+
+    createAdvancedTooltip(element, text) {
+        this.hideTooltip();
+        if (!element || !text) return;
+        const tooltip = document.createElement('div');
+        tooltip.id = 'advanced-tooltip';
+        tooltip.className = 'tooltip';
+        tooltip.textContent = text;
+        const rect = element.getBoundingClientRect();
+        tooltip.style.cssText = `
+            position: fixed;
+            left: ${rect.left + rect.width / 2}px;
+            top: ${Math.max(8, rect.top - 36)}px;
+            transform: translateX(-50%);
+            background: #111827;
+            color: #ffffff;
+            padding: 6px 10px;
+            border-radius: 8px;
+            font-size: 12px;
+            pointer-events: none;
+            z-index: 9999;
+            box-shadow: 0 4px 12px rgba(0, 0, 0, 0.2);
+        `;
+        document.body.appendChild(tooltip);
+    }
+
+    hideTooltip() {
+        document.getElementById('advanced-tooltip')?.remove();
     }
 
     analyzeContext(element) {
@@ -1191,6 +1129,7 @@ class AdvancedHowItWorks {
         const scrollTop = window.pageYOffset;
         const windowHeight = window.innerHeight;
         const documentHeight = document.documentElement.scrollHeight;
+        if (documentHeight <= 0) return 0;
         
         return Math.min(1, (scrollTop + windowHeight) / documentHeight);
     }
@@ -1202,11 +1141,11 @@ class AdvancedHowItWorks {
             modal.innerHTML = `
                 <div class="modal-backdrop">
                     <div class="modal-content">
-                        <h3>${options.title}</h3>
-                        <p>${options.message}</p>
+                        <h3>${this.escapeHtml(options.title || '')}</h3>
+                        <p>${this.escapeHtml(options.message || '')}</p>
                         <div class="modal-actions">
-                            <button class="btn-cancel">${options.cancelText}</button>
-                            <button class="btn-confirm">${options.confirmText}</button>
+                            <button class="btn-cancel">${this.escapeHtml(options.cancelText || 'Cancel')}</button>
+                            <button class="btn-confirm">${this.escapeHtml(options.confirmText || 'Confirm')}</button>
                         </div>
                     </div>
                 </div>
@@ -1238,7 +1177,7 @@ class AdvancedHowItWorks {
             <div class="spinner-backdrop">
                 <div class="spinner-content">
                     <div class="spinner"></div>
-                    <p>${message}</p>
+                    <p>${this.escapeHtml(message || '')}</p>
                 </div>
             </div>
         `;
@@ -1296,6 +1235,7 @@ class AdvancedHowItWorks {
         document.querySelectorAll('.modal, .dropdown-active, .tooltip').forEach(modal => {
             modal.classList.remove('active', 'dropdown-active');
         });
+        this.hideTooltip();
     }
 
     scrollToTop() {
@@ -1331,11 +1271,14 @@ class AdvancedHowItWorks {
         // Clear intervals
         if (this.colorMorphInterval) {
             clearInterval(this.colorMorphInterval);
+            this.colorMorphInterval = null;
         }
     }
 
     destroy() {
+        this.destroyed = true;
         this.cleanupEventListeners();
+        this.hideTooltip();
         
         // Remove created elements
         document.querySelectorAll('#particle-canvas, #theme-controller, #loading-spinner').forEach(el => el.remove());
@@ -1758,6 +1701,7 @@ class AdvancedHowItWorks {
             const phase = index * 0.5;
             
             const animate = () => {
+                if (this.destroyed) return;
                 const time = Date.now() / period;
                 const y = Math.sin(time + phase) * amplitude;
                 
@@ -1776,6 +1720,7 @@ class AdvancedHowItWorks {
         let hue = 0;
         
         const animate = () => {
+            if (this.destroyed) return;
             if (!this.state.reducedMotion) {
                 hue = (hue + 0.1) % 360;
                 document.documentElement.style.setProperty('--ambient-hue', hue);
@@ -1788,13 +1733,14 @@ class AdvancedHowItWorks {
     }
 
     animateBreathingElements() {
-        const breathingElements = document.querySelectorAll('.btn-primary, .step-number');
+        const breathingElements = document.querySelectorAll('.btn-primary');
         
         breathingElements.forEach((element, index) => {
             const period = 4000 + Math.random() * 2000;
             const phase = index * 0.3;
             
             const animate = () => {
+                if (this.destroyed) return;
                 const time = Date.now() / period;
                 const scale = 1 + Math.sin(time + phase) * 0.02;
                 
@@ -1892,7 +1838,7 @@ class AdvancedHowItWorks {
         const scrollTop = window.pageYOffset;
         const windowHeight = window.innerHeight;
         const documentHeight = document.documentElement.scrollHeight - windowHeight;
-        const progress = Math.min(1, scrollTop / documentHeight);
+        const progress = documentHeight > 0 ? Math.max(0, Math.min(1, scrollTop / documentHeight)) : 0;
         
         document.documentElement.style.setProperty('--scroll-progress', progress);
         
@@ -1901,7 +1847,9 @@ class AdvancedHowItWorks {
         if (article) {
             const articleTop = article.offsetTop;
             const articleHeight = article.offsetHeight;
-            const articleProgress = Math.max(0, Math.min(1, (scrollTop - articleTop) / articleHeight));
+            const articleProgress = articleHeight > 0
+                ? Math.max(0, Math.min(1, (scrollTop - articleTop) / articleHeight))
+                : 0;
             
             document.documentElement.style.setProperty('--article-progress', articleProgress);
         }
