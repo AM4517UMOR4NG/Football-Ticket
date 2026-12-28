@@ -487,7 +487,6 @@ class App {
                 console.error('Unhandled promise rejection:', e.reason);
             });
 
-            console.log('App initialized successfully');
         } catch (error) {
             console.error('Error initializing app:', error);
         }

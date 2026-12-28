@@ -132,7 +132,6 @@ async function initializeEventsPage() {
 }
 async function loadLeagues() {
     try {
-        console.log('Loading leagues...');
 
         // Try the new endpoint first
         let response = await fetch(`${API_BASE_URL}/leagues/all`);
@@ -146,12 +145,10 @@ async function loadLeagues() {
         }
 
         const leagues = await response.json();
-        console.log('Leagues loaded:', leagues);
         populateLeagueFilter(leagues);
     } catch (error) {
         console.error('Error loading leagues:', error);
         // Fallback to static leagues if API fails
-        console.log('Using fallback static leagues');
         populateLeagueFilter(getStaticLeagues());
     }
 }
@@ -166,7 +163,6 @@ function populateLeagueFilter(leagues) {
         for (let select of selectElements) {
             if (select.options.length > 0 && select.options[0].textContent.includes('League')) {
                 leagueFilterElement = select;
-                console.log('Found league filter by content:', select);
                 break;
             }
         }
@@ -177,7 +173,6 @@ function populateLeagueFilter(leagues) {
         return;
     }
 
-    console.log('Populating league filter with:', leagues);
 
     // Clear existing options except "All Leagues"
     leagueFilterElement.innerHTML = '<option value="">All Leagues</option>';
@@ -198,13 +193,11 @@ function populateLeagueFilter(leagues) {
             }
 
             leagueFilterElement.appendChild(option);
-            console.log('Added league option:', key, option.textContent);
         });
     } else {
         console.error('Invalid leagues data:', leagues);
     }
 
-    console.log('League filter populated with', leagueFilterElement.children.length, 'options');
 }
 function getStaticLeagues() {
     return {

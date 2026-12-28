@@ -183,7 +183,6 @@ function showNotification(message, type = 'info') {
 
 // Track events for analytics
 function trackEvent(eventName, data = {}) {
-    console.log('Event tracked:', eventName, data);
 
     if (typeof gtag !== 'undefined') {
         gtag('event', eventName, data);

@@ -33,8 +33,8 @@ public class CashierDashboardController {
     }
 
     @GetMapping("/test")
-    public String testEndpoint() {
-        return "Cashier dashboard is working!";
+    public java.util.Map<String, String> testEndpoint() {
+        return java.util.Map.of("status", "ok", "service", "cashier-dashboard");
     }
 
     @GetMapping("/bookings/{bookingReference}")

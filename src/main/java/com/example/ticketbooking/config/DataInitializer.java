@@ -6,6 +6,8 @@ import com.example.ticketbooking.repository.EventRepository;
 import com.example.ticketbooking.repository.LeagueRepository;
 import com.example.ticketbooking.service.EventService;
 import com.example.ticketbooking.service.LeagueService;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.boot.CommandLineRunner;
 import org.springframework.stereotype.Component;
 
@@ -14,6 +16,8 @@ import java.time.LocalDateTime;
 
 @Component
 public class DataInitializer implements CommandLineRunner {
+
+        private static final Logger logger = LoggerFactory.getLogger(DataInitializer.class);
 
         private final EventService eventService;
         private final EventRepository eventRepository;
@@ -136,7 +140,7 @@ public class DataInitializer implements CommandLineRunner {
                                 null);
                 leagueService.createLeague(championsLeague);
 
-                System.out.println("FootballTix leagues created successfully!");
+                logger.info("Seeded default FootballTix leagues");
         }
 
         private void createFootballEvents() {
@@ -339,6 +343,6 @@ public class DataInitializer implements CommandLineRunner {
                                 championsLeagueId);
                 eventService.createEvent(event12);
 
-                System.out.println("FootballTix events created successfully! All major leagues covered.");
+                logger.info("Seeded default FootballTix match events");
         }
 }

@@ -1,5 +1,4 @@
 document.addEventListener('DOMContentLoaded', function() {
-    console.log('Cashier Dashboard loaded');
 
     // Gatekeeping: CASHIER or ADMIN role can view this page
     const role = (localStorage.getItem('userRole') || '').toUpperCase();
@@ -39,7 +38,6 @@ document.addEventListener('DOMContentLoaded', function() {
 });
 
 function loadBookings() {
-    console.log('Loading real bookings from database...');
     
     const token = localStorage.getItem('accessToken') || localStorage.getItem('jwtToken');
     fetch('/api/cashier/dashboard/bookings', {
@@ -49,7 +47,6 @@ function loadBookings() {
         }
     })
     .then(response => {
-        console.log('Response status:', response.status);
         
         if (response.status === 401 || response.status === 403) {
             showToast('Unauthorized. Please login as cashier.', true);
@@ -61,7 +58,6 @@ function loadBookings() {
         return response.json();
     })
     .then(bookings => {
-        console.log('Real bookings received:', bookings);
         
         // Store all bookings for filtering
         window.allBookings = bookings || [];
@@ -141,7 +137,6 @@ function renderMetrics(bookings) {
 }
 
 function renderSalesList(bookings) {
-    console.log('Rendering sales list with bookings:', bookings);
     
     const list = document.getElementById('sales-list');
     const empty = document.getElementById('sales-empty');
@@ -154,7 +149,6 @@ function renderSalesList(bookings) {
     list.innerHTML = '';
 
     if (!Array.isArray(bookings) || bookings.length === 0) {
-        console.log('No bookings to display');
         if (empty) {
             empty.textContent = 'Belum ada penjualan.';
             empty.classList.remove('hidden');
@@ -166,7 +160,6 @@ function renderSalesList(bookings) {
         empty.classList.add('hidden');
     }
 
-    console.log(`Rendering ${bookings.length} bookings`);
 
     bookings.forEach(b => {
         const row = document.createElement('div');
@@ -218,7 +211,6 @@ function renderSalesList(bookings) {
         list.appendChild(row);
     });
     
-    console.log('Sales list rendered successfully');
 }
 
 async function confirmBooking(bookingId) {

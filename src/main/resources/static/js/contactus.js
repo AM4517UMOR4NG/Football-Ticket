@@ -704,7 +704,6 @@ document.addEventListener('DOMContentLoaded', function () {
     }
 
     function trackEvent(eventName, eventData = {}) {
-        console.log('Event tracked:', eventName, eventData);
         if (typeof gtag !== 'undefined') {
             gtag('event', eventName, eventData);
         }
