@@ -67,6 +67,21 @@ public class QrCodeService {
                 providedSig.getBytes(StandardCharsets.UTF_8));
     }
 
+    /**
+     * Extracts the booking reference (REF:...) from a QR ticket payload.
+     */
+    public String extractBookingReference(String payload) {
+        if (payload == null || payload.isBlank()) {
+            return null;
+        }
+        for (String part : payload.split("\\|")) {
+            if (part.startsWith("REF:") && part.length() > 4) {
+                return part.substring(4).trim();
+            }
+        }
+        return null;
+    }
+
     private String computeHmacHex(String canonicalPayload) {
         try {
             byte[] keyBytes = jwtTokenProvider.deriveDomainKey(QR_KEY_DOMAIN);

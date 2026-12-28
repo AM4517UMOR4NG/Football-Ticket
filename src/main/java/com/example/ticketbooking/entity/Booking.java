@@ -57,6 +57,12 @@ public class Booking {
     @Column(name = "snap_token")
     private String snapToken;
 
+    @Column(name = "checked_in_at")
+    private LocalDateTime checkedInAt;
+
+    @Column(name = "checked_in_by")
+    private String checkedInBy;
+
     public enum BookingStatus {
         PENDING, CONFIRMED, CANCELLED, COMPLETED
     }

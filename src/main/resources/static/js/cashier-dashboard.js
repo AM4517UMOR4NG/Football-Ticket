@@ -169,12 +169,13 @@ function renderSalesList(bookings) {
         const pricePerTicket = b.numberOfTickets > 0 ? (b.totalAmount / b.numberOfTickets) : 0;
         const safeRef = escapeHtml(b.bookingReference || '');
         const isPending = (b.status || '').toUpperCase() === 'PENDING';
+        const isConfirmed = (b.status || '').toUpperCase() === 'CONFIRMED';
         
         row.innerHTML = `
             <div class="flex items-start justify-between">
                 <div class="flex items-start gap-4 flex-1">
                     <div class="w-12 h-12 rounded-full bg-gradient-to-br from-blue-100 to-blue-200 text-blue-700 flex items-center justify-center text-lg">
-                        🎫
+                        <i class="fas fa-ticket-alt" aria-hidden="true"></i>
                     </div>
                     <div class="flex-1">
                         <div class="flex items-center gap-2 mb-2">
@@ -200,9 +201,10 @@ function renderSalesList(bookings) {
                     </div>
                     <div class="mt-2 flex items-center justify-end gap-3">
                         ${isPending && b.id ? `<button onclick="confirmBooking(${Number(b.id)})" class="px-3 py-1 bg-emerald-600 text-white hover:bg-emerald-700 rounded-md text-xs font-semibold">Konfirmasi</button>` : ''}
+                        ${isConfirmed && safeRef ? `<button onclick="performGateCheckIn('${safeRef}')" class="px-3 py-1 bg-blue-600 text-white hover:bg-blue-700 rounded-md text-xs font-semibold">Check In</button>` : ''}
                         <button onclick="viewTicketDetails('${safeRef}')" 
                                 class="text-blue-600 hover:text-blue-800 text-sm font-medium">
-                            Lihat Detail →
+                            Lihat Detail &rarr;
                         </button>
                     </div>
                 </div>
@@ -212,6 +214,70 @@ function renderSalesList(bookings) {
     });
     
 }
+
+async function performGateCheckIn(rawInput) {
+    const inputEl = document.getElementById('checkin-input');
+    const resultEl = document.getElementById('checkin-result');
+    const value = (rawInput || (inputEl ? inputEl.value : '') || '').trim();
+    if (!value) {
+        showToast('Masukkan QR payload atau booking reference terlebih dahulu.', true);
+        return;
+    }
+
+    const token = localStorage.getItem('accessToken') || localStorage.getItem('jwtToken');
+    const body = value.startsWith('FOOTBALLTIX|')
+        ? { qrPayload: value }
+        : { bookingReference: value };
+
+    try {
+        const res = await fetch('/api/cashier/dashboard/check-in', {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json',
+                ...(token ? { 'Authorization': `Bearer ${token}` } : {})
+            },
+            body: JSON.stringify(body)
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) {
+            const reason = data.error || data.message || `Check-in ditolak (HTTP ${res.status})`;
+            if (resultEl) {
+                resultEl.className = 'mt-4 rounded-xl p-4 text-sm font-semibold bg-red-50 text-red-700 border border-red-200';
+                resultEl.textContent = `ENTRY DENIED: ${reason}`;
+                resultEl.classList.remove('hidden');
+            }
+            showToast(reason, true);
+            return;
+        }
+
+        if (inputEl && !rawInput) inputEl.value = '';
+        const sigLabel = data.signatureVerified ? 'HMAC Verified' : 'Manual Ref';
+        if (resultEl) {
+            resultEl.className = 'mt-4 rounded-xl p-4 text-sm font-semibold bg-emerald-50 text-emerald-800 border border-emerald-200';
+            resultEl.textContent = `ENTRY GRANTED (${sigLabel}): ${data.bookingReference} | ${data.eventTitle || 'Match'} | ${data.numberOfTickets || 1} ticket(s) | Checked in by ${data.checkedInBy || 'staff'}`;
+            resultEl.classList.remove('hidden');
+        }
+        showToast(`Check-in berhasil: ${data.bookingReference}`);
+        loadBookings();
+    } catch (error) {
+        console.error('Gate check-in failed:', error);
+        showToast('Gagal memverifikasi check-in', true);
+    }
+}
+
+document.addEventListener('DOMContentLoaded', () => {
+    const btn = document.getElementById('checkin-submit-btn');
+    const input = document.getElementById('checkin-input');
+    if (btn) btn.addEventListener('click', () => performGateCheckIn());
+    if (input) {
+        input.addEventListener('keydown', (e) => {
+            if (e.key === 'Enter') {
+                e.preventDefault();
+                performGateCheckIn();
+            }
+        });
+    }
+});
 
 async function confirmBooking(bookingId) {
     if (!bookingId) return;
@@ -314,6 +380,7 @@ function showTicketModal(booking) {
                         <p><span class="font-medium">Reference:</span> ${safeRef || '-'}</p>
                         <p><span class="font-medium">Status:</span> ${getStatusBadge(booking.status)}</p>
                         <p><span class="font-medium">Tanggal Booking:</span> ${booking.bookingDate ? formatDateTime(booking.bookingDate) : '-'}</p>
+                        ${booking.checkedInAt ? `<p><span class="font-medium">Checked In:</span> ${formatDateTime(booking.checkedInAt)} (${escapeHtml(booking.checkedInBy || 'staff')})</p>` : ''}
                     </div>
                     
                     <div class="bg-gray-50 rounded-lg p-4">

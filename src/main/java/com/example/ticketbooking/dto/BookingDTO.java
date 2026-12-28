@@ -13,4 +13,6 @@ public class BookingDTO {
     private BigDecimal totalAmount;
     private String status;
     private LocalDateTime bookingDate;
+    private LocalDateTime checkedInAt;
+    private String checkedInBy;
 }
