@@ -13,6 +13,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.util.Collection;
 import java.util.Collections;
+import java.util.Objects;
 
 @Service
 public class UserDetailsServiceImpl implements UserDetailsService {
@@ -64,7 +65,6 @@ public class UserDetailsServiceImpl implements UserDetailsService {
 
         @Override
         public Collection<? extends GrantedAuthority> getAuthorities() {
-            System.out.println("ROLE USER: " + user.getUsername() + " -> " + user.getRole());
             if (user.getRole() != null) {
                 String role = user.getRole().trim();
                 if (role.equalsIgnoreCase("ADMIN")) {
@@ -106,12 +106,12 @@ public class UserDetailsServiceImpl implements UserDetailsService {
                 return false;
 
             CustomUserPrincipal that = (CustomUserPrincipal) o;
-            return user.getId().equals(that.user.getId());
+            return Objects.equals(user.getId(), that.user.getId());
         }
 
         @Override
         public int hashCode() {
-            return user.getId().hashCode();
+            return Objects.hash(user.getId());
         }
     }
 }
