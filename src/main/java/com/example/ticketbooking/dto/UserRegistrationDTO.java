@@ -9,7 +9,7 @@ public record UserRegistrationDTO(
 
         @NotBlank(message = "Email is required") @Email(message = "Please provide a valid email address") String email,
 
-        @NotBlank(message = "Password is required") @Size(min = 6, message = "Password must be at least 6 characters long") String password,
+        @NotBlank(message = "Password is required") @Size(min = 8, message = "Password must be at least 8 characters long") String password,
 
         @NotBlank(message = "Full name is required") @Size(max = 100, message = "Full name cannot exceed 100 characters") String fullName,
 
