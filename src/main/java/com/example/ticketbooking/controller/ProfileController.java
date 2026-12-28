@@ -23,6 +23,7 @@ public class ProfileController {
 
     private final UserService userService;
     private final UserRepository userRepository;
+    private final com.example.ticketbooking.security.SecurityAuditService securityAuditService;
 
     @GetMapping
     public ResponseEntity<?> getCurrentUserProfile() {
@@ -125,7 +126,8 @@ public class ProfileController {
             boolean success = userService.changePassword(username, currentPassword, newPassword);
 
             if (success) {
-                return ResponseEntity.ok(Map.of("message", "Password changed successfully"));
+                securityAuditService.logPasswordChanged(username);
+                return ResponseEntity.ok(Map.of("message", "Password changed successfully. Please sign in again with your new password."));
             } else {
                 return ResponseEntity.badRequest().body(Map.of("error", "Current password is incorrect"));
             }

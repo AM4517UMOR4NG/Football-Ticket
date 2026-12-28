@@ -34,6 +34,8 @@ public class AdminController {
     private final UserRepository userRepository;
     private final BookingRepository bookingRepository;
     private final EventRepository eventRepository;
+    private final com.example.ticketbooking.security.JwtTokenProvider jwtTokenProvider;
+    private final com.example.ticketbooking.security.SecurityAuditService securityAuditService;
 
     //Get admin profile
     @GetMapping("/profile")
@@ -212,35 +214,12 @@ public class AdminController {
         }
     }
 
-    //Get audit logs 
+    //Get audit logs
     @GetMapping("/audit-logs")
     @Transactional(readOnly = true)
     public ResponseEntity<?> getAuditLogs() {
         try {
-            List<Map<String, Object>> logs = List.of(
-                    Map.of(
-                            "id", 1L,
-                            "timestamp", LocalDateTime.now().minusHours(1),
-                            "level", "INFO",
-                            "message", "Admin login successful",
-                            "user", "admin",
-                            "ip", "192.168.1.100"),
-                    Map.of(
-                            "id", 2L,
-                            "timestamp", LocalDateTime.now().minusHours(2),
-                            "level", "WARNING",
-                            "message", "High memory usage detected",
-                            "user", "system",
-                            "ip", "system"),
-                    Map.of(
-                            "id", 3L,
-                            "timestamp", LocalDateTime.now().minusHours(3),
-                            "level", "ERROR",
-                            "message", "Failed login attempt",
-                            "user", "unknown",
-                            "ip", "192.168.1.101"));
-
-            return ResponseEntity.ok(logs);
+            return ResponseEntity.ok(securityAuditService.getRecentAuditLogs());
         } catch (Exception e) {
             return ResponseEntity.badRequest().body(Map.of("error", e.getMessage()));
         }
@@ -253,6 +232,9 @@ public class AdminController {
             return ResponseEntity.badRequest().body(Map.of("error", "Maintenance 'enabled' flag is required"));
         }
         boolean enabled = request.get("enabled");
+        Authentication auth = SecurityContextHolder.getContext().getAuthentication();
+        String actor = auth != null ? auth.getName() : "admin";
+        securityAuditService.setMaintenanceMode(enabled, actor);
         return ResponseEntity.ok(Map.of(
                 "message", "Maintenance mode " + (enabled ? "enabled" : "disabled"),
                 "maintenanceMode", enabled,
@@ -262,10 +244,17 @@ public class AdminController {
     @PostMapping("/security/force-logout-all")
     public ResponseEntity<?> forceLogoutAll() {
         try {
+            Authentication auth = SecurityContextHolder.getContext().getAuthentication();
+            String actor = auth != null ? auth.getName() : "admin";
+            long revokedBeforeMs = jwtTokenProvider.revokeAllTokens();
+            long affectedUsers = userRepository.count();
+            securityAuditService.logAdminSecurityAction(
+                    "FORCE_LOGOUT_ALL", actor, "Revoked all active JWTs issued at or before " + revokedBeforeMs);
             return ResponseEntity.ok(Map.of(
-                    "message", "All users have been logged out",
+                    "message", "All active JWT tokens have been revoked",
                     "timestamp", LocalDateTime.now(),
-                    "affectedUsers", userRepository.count()));
+                    "revokedBeforeMs", revokedBeforeMs,
+                    "affectedUsers", affectedUsers));
         } catch (Exception e) {
             return ResponseEntity.badRequest().body(Map.of("error", e.getMessage()));
         }

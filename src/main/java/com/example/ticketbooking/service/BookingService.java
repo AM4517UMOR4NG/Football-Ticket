@@ -11,10 +11,13 @@ import com.example.ticketbooking.repository.UserRepository;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.LocalDateTime;
 import java.util.Collections;
 import java.util.List;
 import java.util.Map;
@@ -37,6 +40,12 @@ public class BookingService {
     @Autowired
     private MidtransService midtransService;
 
+    @Value("${app.bookings.max-pending-per-user:5}")
+    private int maxPendingPerUser;
+
+    @Value("${app.bookings.pending-ttl-minutes:30}")
+    private long pendingTtlMinutes;
+
     @Transactional
     public BookingResponseDTO createBooking(BookingRequestDTO requestDTO, Long userId) {
         if (requestDTO == null) {
@@ -52,6 +61,16 @@ public class BookingService {
 
         User user = userRepository.findById(userId)
                 .orElseThrow(() -> new IllegalArgumentException("User not found"));
+
+        if (maxPendingPerUser > 0) {
+            long currentPending = bookingRepository.countByUser_IdAndStatus(userId, Booking.BookingStatus.PENDING);
+            if (currentPending >= maxPendingPerUser) {
+                throw new IllegalStateException(
+                        "You have reached the maximum number of pending unpaid bookings (" + maxPendingPerUser
+                                + "). Please complete or cancel an existing reservation first.");
+            }
+        }
+
         Event event = eventRepository.findByIdForUpdate(requestDTO.getEventId())
                 .orElseThrow(() -> new IllegalArgumentException("Event not found"));
 
@@ -94,6 +113,40 @@ public class BookingService {
         }
 
         return dto;
+    }
+
+    /**
+     * Automatically cancels stale unpaid PENDING bookings and atomically restores reserved seat inventory.
+     */
+    @Scheduled(fixedDelayString = "${app.bookings.expiration-sweep-ms:60000}")
+    @Transactional
+    public int expireStalePendingBookings() {
+        LocalDateTime cutoff = LocalDateTime.now().minusMinutes(Math.max(1L, pendingTtlMinutes));
+        List<Booking> staleBookings = bookingRepository.findByStatusAndBookingDateBefore(
+                Booking.BookingStatus.PENDING, cutoff);
+        int expiredCount = 0;
+        for (Booking candidate : staleBookings) {
+            Booking locked = bookingRepository.findByIdForUpdate(candidate.getId()).orElse(null);
+            if (locked == null || locked.getStatus() != Booking.BookingStatus.PENDING) {
+                continue;
+            }
+            locked.setStatus(Booking.BookingStatus.CANCELLED);
+            if (locked.getEvent() != null && locked.getEvent().getId() != null && locked.getNumberOfTickets() != null) {
+                Event event = eventRepository.findByIdForUpdate(locked.getEvent().getId()).orElse(null);
+                if (event != null) {
+                    int restoredSeats = Math.min(event.getTotalSeats(),
+                            event.getAvailableSeats() + locked.getNumberOfTickets());
+                    event.setAvailableSeats(restoredSeats);
+                    eventRepository.save(event);
+                }
+            }
+            bookingRepository.save(locked);
+            expiredCount++;
+        }
+        if (expiredCount > 0) {
+            logger.info("Expired {} stale PENDING booking(s) and restored seat inventory", expiredCount);
+        }
+        return expiredCount;
     }
 
     @Transactional(readOnly = true)

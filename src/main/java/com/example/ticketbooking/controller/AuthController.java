@@ -186,11 +186,11 @@ public class AuthController {
             String email = payload.getEmail();
             String fullName = (String) payload.get("name");
 
-            // Find or create user
+            // Find or create user (blocks pre-account takeover and privileged role auto-linking)
             User user = findOrCreateGoogleUser(googleId, email, fullName);
 
-            // Generate JWT token
-            String jwt = jwtTokenProvider.generateTokenFromUsername(user.getUsername());
+            // Generate JWT token with current user token version
+            String jwt = jwtTokenProvider.generateTokenFromUsername(user.getUsername(), user.getSafeTokenVersion());
 
             securityAuditService.logLoginAttempt(user.getUsername(), clientIp, true);
 
@@ -199,6 +199,10 @@ public class AuthController {
                     user.getFullName(), user.getRole());
             return ResponseEntity.ok(loginResponse);
 
+        } catch (org.springframework.web.server.ResponseStatusException ex) {
+            securityAuditService.logLoginAttempt("google-auth", clientIp, false);
+            return ResponseEntity.status(ex.getStatusCode())
+                    .body(new ApiResponse(false, ex.getReason() != null ? ex.getReason() : "Google authentication rejected"));
         } catch (Exception ex) {
             logger.error("Google authentication error: {}", ex.getMessage());
             securityAuditService.logLoginAttempt("google-auth", clientIp, false);
@@ -207,17 +211,33 @@ public class AuthController {
         }
     }
 
-    private User findOrCreateGoogleUser(String googleId, String email, String fullName) {
-        // 1. Try to find by Google ID
+    User findOrCreateGoogleUser(String googleId, String email, String fullName) {
+        // 1. Try to find by previously linked Google ID
         Optional<User> byGoogleId = userRepository.findByGoogleId(googleId);
         if (byGoogleId.isPresent()) {
-            return byGoogleId.get();
+            User linkedUser = byGoogleId.get();
+            if ("ADMIN".equalsIgnoreCase(linkedUser.getRole()) || "CASHIER".equalsIgnoreCase(linkedUser.getRole())) {
+                throw new org.springframework.web.server.ResponseStatusException(
+                        HttpStatus.FORBIDDEN,
+                        "Privileged staff accounts must sign in with username and password");
+            }
+            return linkedUser;
         }
 
-        // 2. Try to find by email (existing account, link Google)
+        // 2. Check for existing account with the same email (block pre-account takeover & staff hijacking)
         Optional<User> byEmail = userRepository.findByEmail(email);
         if (byEmail.isPresent()) {
             User existingUser = byEmail.get();
+            if ("ADMIN".equalsIgnoreCase(existingUser.getRole()) || "CASHIER".equalsIgnoreCase(existingUser.getRole())) {
+                throw new org.springframework.web.server.ResponseStatusException(
+                        HttpStatus.FORBIDDEN,
+                        "Google Sign-In cannot be linked to privileged staff accounts");
+            }
+            if (existingUser.getPassword() != null && !existingUser.getPassword().isBlank()) {
+                throw new org.springframework.web.server.ResponseStatusException(
+                        HttpStatus.CONFLICT,
+                        "An account with this email already exists. Please sign in with your username and password.");
+            }
             existingUser.setGoogleId(googleId);
             return userRepository.save(existingUser);
         }
@@ -241,6 +261,7 @@ public class AuthController {
         newUser.setUsername(candidate);
         newUser.setPassword(null); // No password for Google-only users
         newUser.setRole("USER");
+        newUser.setTokenVersion(0);
         return userRepository.save(newUser);
     }
 

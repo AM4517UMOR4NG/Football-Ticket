@@ -70,6 +70,10 @@ public class BookingController {
         try {
             BookingResponseDTO response = bookingService.createBooking(bookingRequestDTO, currentUser.getId());
             return ResponseEntity.ok(response);
+        } catch (IllegalStateException e) {
+            logger.warn("Booking rate/pending limit exceeded for user {}: {}", currentUser.getUsername(), e.getMessage());
+            return ResponseEntity.status(HttpStatus.TOO_MANY_REQUESTS)
+                    .body(Map.of("error", e.getMessage()));
         } catch (Exception e) {
             logger.error("Error creating booking: {}", e.getMessage());
             return ResponseEntity.badRequest().body("Failed to create booking: " + e.getMessage());
@@ -183,6 +187,12 @@ public class BookingController {
         if (!isPrivileged && (booking.getUser() == null || !currentUser.getId().equals(booking.getUser().getId()))) {
             return ResponseEntity.status(HttpStatus.FORBIDDEN)
                     .body(Map.of("error", "You are not allowed to access this ticket QR code"));
+        }
+
+        if (booking.getStatus() != Booking.BookingStatus.CONFIRMED
+                && booking.getStatus() != Booking.BookingStatus.COMPLETED) {
+            return ResponseEntity.status(HttpStatus.CONFLICT)
+                    .body(Map.of("error", "QR entry pass is only available for confirmed bookings"));
         }
 
         String payload = qrCodeService.buildTicketPayload(booking);
