@@ -39,6 +39,17 @@ public class BookingService {
 
     @Transactional
     public BookingResponseDTO createBooking(BookingRequestDTO requestDTO, Long userId) {
+        if (requestDTO == null) {
+            throw new IllegalArgumentException("Booking request is required");
+        }
+        if (requestDTO.getEventId() == null) {
+            throw new IllegalArgumentException("Event ID is required");
+        }
+        if (requestDTO.getNumberOfTickets() == null || requestDTO.getNumberOfTickets() <= 0
+                || requestDTO.getNumberOfTickets() > 10) {
+            throw new IllegalArgumentException("Number of tickets must be between 1 and 10");
+        }
+
         User user = userRepository.findById(userId)
                 .orElseThrow(() -> new IllegalArgumentException("User not found"));
         Event event = eventRepository.findByIdForUpdate(requestDTO.getEventId())
@@ -98,13 +109,16 @@ public class BookingService {
 
     @Transactional
     public BookingResponseDTO cancelBooking(Long bookingId, Long actingUserId, boolean isAdmin) {
-        Booking booking = bookingRepository.findById(bookingId)
+        Booking booking = bookingRepository.findByIdForUpdate(bookingId)
                 .orElseThrow(() -> new IllegalArgumentException("Booking not found"));
         if (!isAdmin && !booking.getUser().getId().equals(actingUserId)) {
             throw new AccessDeniedException("You are not allowed to cancel this booking");
         }
         if (booking.getStatus() == Booking.BookingStatus.CANCELLED) {
             throw new IllegalArgumentException("Booking already cancelled");
+        }
+        if (booking.getStatus() == Booking.BookingStatus.COMPLETED) {
+            throw new IllegalArgumentException("Cannot cancel a completed booking");
         }
         booking.setStatus(Booking.BookingStatus.CANCELLED);
         if (booking.getEvent() != null && booking.getEvent().getId() != null) {
@@ -121,10 +135,13 @@ public class BookingService {
 
     @Transactional
     public BookingResponseDTO confirmBookingAsStaff(Long bookingId) {
-        Booking booking = bookingRepository.findById(bookingId)
+        Booking booking = bookingRepository.findByIdForUpdate(bookingId)
                 .orElseThrow(() -> new IllegalArgumentException("Booking not found"));
         if (booking.getStatus() == Booking.BookingStatus.CONFIRMED) {
             throw new IllegalArgumentException("Booking already confirmed");
+        }
+        if (booking.getStatus() == Booking.BookingStatus.COMPLETED) {
+            throw new IllegalArgumentException("Booking already completed");
         }
         if (booking.getStatus() == Booking.BookingStatus.CANCELLED) {
             throw new IllegalArgumentException("Cannot confirm a cancelled booking");
@@ -142,13 +159,14 @@ public class BookingService {
         BookingResponseDTO dto = new BookingResponseDTO();
         dto.setId(booking.getId());
         dto.setBookingReference(booking.getBookingReference());
-        dto.setEventTitle(booking.getEvent().getTitle());
-        dto.setVenue(booking.getEvent().getVenue());
-        dto.setEventDate(booking.getEvent().getEventDate());
+        Event event = booking.getEvent();
+        dto.setEventTitle(event != null ? event.getTitle() : null);
+        dto.setVenue(event != null ? event.getVenue() : null);
+        dto.setEventDate(event != null ? event.getEventDate() : null);
         dto.setNumberOfTickets(booking.getNumberOfTickets());
         dto.setTotalAmount(booking.getTotalAmount() != null ? booking.getTotalAmount().doubleValue() : null);
         dto.setStatus(booking.getStatus() != null ? booking.getStatus().toString() : null);
-        dto.setImageUrl(booking.getEvent() != null ? booking.getEvent().getImageUrl() : null);
+        dto.setImageUrl(event != null ? event.getImageUrl() : null);
         dto.setSnapToken(booking.getSnapToken());
         dto.setBookingDate(booking.getBookingDate());
         return dto;
