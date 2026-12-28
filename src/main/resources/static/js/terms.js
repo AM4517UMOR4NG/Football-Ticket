@@ -246,7 +246,6 @@ function trackReadingProgress() {
 }
 
 function trackEvent(name, data = {}) {
-    console.log('Event tracked:', name, data);
     if (typeof gtag !== 'undefined') gtag('event', name, data);
     if (window.analytics) window.analytics.track(name, data);
 }

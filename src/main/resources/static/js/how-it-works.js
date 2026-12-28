@@ -44,7 +44,6 @@ class AdvancedHowItWorks {
         // Initialize AI features
         this.initAIFeatures();
         
-        console.log('🚀 AdvancedHowItWorks initialized successfully!');
     }
 
     async initializeModules() {
@@ -1228,7 +1227,6 @@ class AdvancedHowItWorks {
 
     showHelp() {
         // Show help modal with keyboard shortcuts and gestures
-        console.log('Help modal would be shown here');
     }
 
     closeAllModals() {
@@ -1909,7 +1907,6 @@ class AdvancedHowItWorks {
             this.particleCanvas.canvas.style.display = 'none';
         }
         
-        console.log('🔋 Power save mode enabled');
     }
 
     disablePowerSaveMode() {
@@ -1921,7 +1918,6 @@ class AdvancedHowItWorks {
             this.particleCanvas.canvas.style.display = 'block';
         }
         
-        console.log('⚡ Power save mode disabled');
     }
 }
 

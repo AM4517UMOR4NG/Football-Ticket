@@ -167,12 +167,10 @@ class FootballLeaguesManager {
         });
 
         window.addEventListener('online', () => {
-            console.log('Connection restored');
             this.refreshData();
         });
 
         window.addEventListener('offline', () => {
-            console.log('Connection lost');
         });
 
         document.addEventListener('visibilitychange', () => {

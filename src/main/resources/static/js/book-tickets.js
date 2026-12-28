@@ -445,7 +445,6 @@ async function handleConfirmBooking() {
             // Open Midtrans Snap popup
             window.snap.pay(booking.snapToken, {
                 onSuccess: async function (result) {
-                    console.log('Payment success:', result);
                     await syncStatus(result.order_id);
                     showSuccess('Payment successful! Your booking is confirmed.');
                     setTimeout(() => {
@@ -453,7 +452,6 @@ async function handleConfirmBooking() {
                     }, 1500);
                 },
                 onPending: async function (result) {
-                    console.log('Payment pending:', result);
                     await syncStatus(result.order_id);
                     showSuccess('Payment is being processed. Please complete your payment.');
                     setTimeout(() => {
@@ -468,7 +466,6 @@ async function handleConfirmBooking() {
                     confirmBooking.textContent = originalText;
                 },
                 onClose: async function () {
-                    console.log('Payment popup closed');
                     // Sync anyway to capture if they actually paid but closed too fast
                     await syncStatus(booking.bookingReference);
                     showToast('Payment not completed. You can pay later from My Bookings.', 'warning');

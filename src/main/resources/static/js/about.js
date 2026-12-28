@@ -1023,7 +1023,7 @@ document.addEventListener('DOMContentLoaded', function () {
 
         if (contactAddress) {
             contactAddress.innerHTML = `
-                <a href="https://maps.google.com/?q=123+Stadium+Street,+London,+UK" target="_blank" class="group text-emerald-600 hover:text-emerald-800 transition-all duration-300 font-bold text-lg relative inline-block">
+                <a href="https://maps.google.com/?q=123+Stadium+Street,+London,+UK" target="_blank" rel="noopener noreferrer" class="group text-emerald-600 hover:text-emerald-800 transition-all duration-300 font-bold text-lg relative inline-block">
                     <span class="relative z-10">123 Stadium Street, London, UK</span>
                     <div class="absolute inset-0 bg-emerald-100 scale-x-0 group-hover:scale-x-100 transition-transform duration-300 origin-left rounded-lg -z-10"></div>
                     <div class="absolute -top-1 -right-1 opacity-0 group-hover:opacity-100 transition-opacity duration-300">

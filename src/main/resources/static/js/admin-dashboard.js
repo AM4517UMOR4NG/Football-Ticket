@@ -196,7 +196,6 @@ async function loadBookings(skipAuthCheck = false) {
             throw new Error('Failed to fetch bookings data');
         }
 
-        console.log('Loaded bookings:', bookings);
 
         renderBookingsTable(bookings);
         renderBookingStatusChart(bookings);
@@ -448,7 +447,6 @@ function showToast(message, isError = false) {
 async function fetchJson(url) {
     try {
         const token = localStorage.getItem('accessToken');
-        console.log('Fetching:', url);
 
         const response = await fetch(url, {
             headers: {
@@ -457,7 +455,6 @@ async function fetchJson(url) {
             }
         });
 
-        console.log('Response status:', response.status);
 
         if (response.status === 401 || response.status === 403) {
             // Token invalid or insufficient privileges
@@ -472,7 +469,6 @@ async function fetchJson(url) {
         }
 
         const data = await response.json();
-        console.log('Response data:', data);
         return data;
 
     } catch (error) {
@@ -502,7 +498,6 @@ async function refreshAllData() {
 
 // --- Initialize Admin Dashboard ---
 async function initAdminDashboard() {
-    console.log('Initializing admin dashboard...');
 
     try {
         // First check authentication once
@@ -516,7 +511,6 @@ async function initAdminDashboard() {
             loadBookings(true)
         ]);
 
-        console.log('Admin dashboard initialized successfully');
 
         // Set up auto-refresh every 5 minutes
         setInterval(refreshAllData, 5 * 60 * 1000);

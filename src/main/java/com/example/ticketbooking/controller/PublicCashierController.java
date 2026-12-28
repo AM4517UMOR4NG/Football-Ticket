@@ -29,8 +29,8 @@ public class PublicCashierController {
     }
 
     @GetMapping("/test")
-    public String testEndpoint() {
-        return "Public cashier endpoint is working!";
+    public java.util.Map<String, String> testEndpoint() {
+        return java.util.Map.of("status", "ok", "service", "public-cashier");
     }
 
     private BookingDTO convertToDto(Booking booking) {

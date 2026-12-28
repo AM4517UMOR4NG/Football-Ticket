@@ -6,5 +6,4 @@ document.addEventListener('DOMContentLoaded', () => {
     }
 
     // Scroll progress indicator (optional/cool)
-    console.log('Privacy Policy loaded');
 });
