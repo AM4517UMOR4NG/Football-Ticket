@@ -4,8 +4,17 @@
 document.addEventListener('DOMContentLoaded', function () {
     updateNavigation();
     initializeEventsPage();
-    checkWishlistStatus();
 });
+
+function escapeHtml(str) {
+    if (str == null) return '';
+    return String(str)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+}
 
 /* --------------------- Navigation & Auth --------------------- */
 function updateNavigation() {
@@ -46,24 +55,62 @@ const totalSeats = document.getElementById('total-seats');
 const avgPrice = document.getElementById('avg-price');
 async function initializeEventsPage() {
     try {
-        console.log('Initializing events page...');
-
-        // Wait a bit for DOM elements to be ready
-        await new Promise(resolve => setTimeout(resolve, 100));
-
         // Load leagues first
         await loadLeagues();
 
-        // Check for search parameters
+        // Check for URL parameters (?search=..., ?league=..., ?eventId=... / ?id=...)
         const urlParams = new URLSearchParams(window.location.search);
         const searchParam = urlParams.get('search');
+        const leagueParam = urlParams.get('league');
+        const eventIdParam = urlParams.get('eventId') || urlParams.get('id');
 
-        if (searchParam) {
-            // Display search results
-            const searchResults = JSON.parse(decodeURIComponent(searchParam));
-            displayEvents(searchResults);
+        if (searchParam === 'true') {
+            let stored = null;
+            try {
+                const raw = sessionStorage.getItem('searchResults');
+                if (raw) stored = JSON.parse(raw);
+            } catch (e) {
+                console.warn('Invalid searchResults in sessionStorage:', e);
+            }
+            if (Array.isArray(stored)) {
+                displayEvents(stored);
+                hideLoading();
+            } else {
+                await loadAllEvents();
+            }
+        } else if (searchParam) {
+            let parsed = null;
+            try {
+                const candidate = JSON.parse(decodeURIComponent(searchParam));
+                if (Array.isArray(candidate)) parsed = candidate;
+            } catch (_) {
+                // Treat plain text search parameter as a search query
+            }
+            if (parsed) {
+                displayEvents(parsed);
+                hideLoading();
+            } else {
+                if (searchInput) searchInput.value = searchParam;
+                await handleSearch();
+            }
+        } else if (leagueParam) {
+            const leagueSelectEl = document.getElementById('league-filter');
+            if (leagueSelectEl) {
+                const matchingOption = Array.from(leagueSelectEl.options).find(
+                    opt => opt.value.toLowerCase() === leagueParam.toLowerCase()
+                        || opt.textContent.toLowerCase() === leagueParam.toLowerCase()
+                );
+                if (matchingOption) {
+                    leagueSelectEl.value = matchingOption.value;
+                }
+            }
+            showLoading();
+            const response = await fetch(`${API_BASE_URL}/events/league/${encodeURIComponent(leagueParam)}`);
+            if (!response.ok) throw new Error(`Failed to fetch events for league: ${response.status}`);
+            const leagueEvents = await response.json();
+            displayEvents(Array.isArray(leagueEvents) ? leagueEvents : []);
+            hideLoading();
         } else {
-            // Load all events
             await loadAllEvents();
         }
 
@@ -73,7 +120,10 @@ async function initializeEventsPage() {
         // Setup event listeners
         setupEventListeners();
 
-        console.log('Events page initialized successfully');
+        // Open details modal if ?eventId=... or ?id=... was requested
+        if (eventIdParam && /^\d+$/.test(eventIdParam)) {
+            showEventDetailsModal(Number(eventIdParam));
+        }
 
     } catch (error) {
         console.error('Error initializing events page:', error);
@@ -186,7 +236,7 @@ async function loadAllEvents() {
 function displayEvents(events) {
     if (!matchesGrid) return;
 
-    if (events.length === 0) {
+    if (!Array.isArray(events) || events.length === 0) {
         showEmptyState();
         return;
     }
@@ -199,7 +249,7 @@ function displayEvents(events) {
                 <!-- Event Image -->
                 <div class="h-48 bg-gradient-to-r from-blue-600 to-blue-800 relative overflow-hidden">
                     ${event.imageUrl ? `
-                        <img src="${event.imageUrl}" alt="${event.title}"
+                        <img src="${escapeHtml(event.imageUrl)}" alt="${escapeHtml(event.title)}"
                              class="w-full h-full object-cover transition-transform duration-300 hover:scale-110"
                              onerror="this.style.display='none'; this.nextElementSibling.style.display='block';">
                         <div class="absolute inset-0 bg-gradient-to-t from-black/60 to-transparent"></div>
@@ -214,14 +264,14 @@ function displayEvents(events) {
                     <!-- League Badge -->
                     <div class="absolute top-4 left-4">
                         <div class="league-badge px-3 py-1 rounded-full text-xs font-medium text-white bg-white/20 backdrop-blur-sm">
-                            ${getLeagueShortName(event)}
+                            ${escapeHtml(getLeagueShortName(event))}
                         </div>
                     </div>
                    
                     <!-- Date Badge -->
                     <div class="absolute top-4 right-4">
                         <div class="bg-black/50 text-white px-3 py-1 rounded-full text-xs font-medium backdrop-blur-sm">
-                            ${formatEventDate(event.eventDate)}
+                            ${escapeHtml(formatEventDate(event.eventDate))}
                         </div>
                     </div>
                    
@@ -242,8 +292,8 @@ function displayEvents(events) {
             </div>
            
             <div class="p-6">
-                <h3 class="text-xl font-bold text-gray-900 mb-3 line-clamp-2">${event.title}</h3>
-                <p class="text-gray-600 text-sm mb-4 line-clamp-3">${event.description}</p>
+                <h3 class="text-xl font-bold text-gray-900 mb-3 line-clamp-2">${escapeHtml(event.title)}</h3>
+                <p class="text-gray-600 text-sm mb-4 line-clamp-3">${escapeHtml(event.description || '')}</p>
                
                 <!-- Match Details -->
                 <div class="space-y-3 mb-6">
@@ -252,13 +302,13 @@ function displayEvents(events) {
                             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17.657 16.657L13.414 20.9a1.998 1.998 0 01-2.827 0l-4.244-4.243a8 8 0 1111.314 0z"></path>
                             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 11a3 3 0 11-6 0 3 3 0 016 0z"></path>
                         </svg>
-                        ${event.venue}
+                        ${escapeHtml(event.venue)}
                     </div>
                     <div class="flex items-center text-gray-500 text-sm">
                         <svg class="w-4 h-4 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"></path>
                         </svg>
-                        ${formatEventTime(event.eventDate)}
+                        ${escapeHtml(formatEventTime(event.eventDate))}
                     </div>
                     <div class="flex items-center text-gray-500 text-sm">
                         <svg class="w-4 h-4 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -275,16 +325,18 @@ function displayEvents(events) {
                 </div>
                
                 <div class="flex space-x-3">
-                    <button onclick="handleBookEvent(${event.id}, '${event.title}')"
+                    <button onclick="handleBookEvent(${Number(event.id)}, this.dataset.eventTitle)"
+                            data-event-title="${escapeHtml(event.title)}"
                             class="flex-1 bg-emerald-600 hover:bg-emerald-700 text-white px-4 py-3 rounded-lg font-medium transition-all duration-200 transform hover:scale-105">
                         Book Now
                     </button>
-                    <button onclick="addToWishlist(${event.id})" 
+                    <button onclick="addToWishlist(${Number(event.id)})"
+                            data-event-id="${Number(event.id)}"
                             class="wishlist-btn px-4 py-3 border-2 border-red-500 text-red-500 hover:bg-red-50 rounded-lg font-medium transition-all duration-200"
                             title="Add to Wishlist">
                         <i class="far fa-heart"></i>
                     </button>
-                    <button onclick="handleViewDetails(${event.id})"
+                    <button onclick="handleViewDetails(${Number(event.id)})"
                             class="px-4 py-3 border-2 border-blue-600 text-blue-600 hover:bg-blue-50 rounded-lg font-medium transition-all duration-200">
                         Details
                     </button>
@@ -292,6 +344,8 @@ function displayEvents(events) {
             </div>
         </div>
     `).join('');
+
+    checkWishlistStatus();
 }
 function setupEventListeners() {
     // Search functionality
@@ -384,7 +438,7 @@ function handleBookEvent(eventId, eventTitle) {
     }
 
     // Redirect to booking page
-    window.location.href = `book-tickets.html?eventId=${eventId}&eventTitle=${encodeURIComponent(eventTitle)}`;
+    window.location.href = `book-tickets.html?eventId=${eventId}&eventTitle=${encodeURIComponent(eventTitle || '')}`;
 }
 function handleViewDetails(eventId) {
     // Show event details in a modal
@@ -404,8 +458,8 @@ async function showEventDetailsModal(eventId) {
                     <div class="bg-gradient-to-r from-blue-600 to-blue-800 text-white p-6 rounded-t-xl">
                         <div class="flex justify-between items-start">
                             <div>
-                                <h2 class="text-2xl font-bold mb-2">${event.title}</h2>
-                                <p class="text-blue-100">${getLeagueFromEvent(event)}</p>
+                                <h2 class="text-2xl font-bold mb-2">${escapeHtml(event.title)}</h2>
+                                <p class="text-blue-100">${escapeHtml(getLeagueFromEvent(event))}</p>
                             </div>
                             <button onclick="closeModal()" class="text-white hover:text-gray-200">
                                 <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -415,15 +469,15 @@ async function showEventDetailsModal(eventId) {
                         </div>
                     </div>
                     <div class="p-6">
-                        <p class="text-gray-700 mb-6">${event.description}</p>
+                        <p class="text-gray-700 mb-6">${escapeHtml(event.description || '')}</p>
                         <div class="grid grid-cols-2 gap-4 mb-6">
                             <div>
                                 <div class="text-sm text-gray-500">Venue</div>
-                                <div class="font-medium">${event.venue}</div>
+                                <div class="font-medium">${escapeHtml(event.venue)}</div>
                             </div>
                             <div>
                                 <div class="text-sm text-gray-500">Date & Time</div>
-                                <div class="font-medium">${formatEventDate(event.eventDate)}</div>
+                                <div class="font-medium">${escapeHtml(formatEventDate(event.eventDate))}</div>
                             </div>
                             <div>
                                 <div class="text-sm text-gray-500">Available Seats</div>
@@ -435,7 +489,8 @@ async function showEventDetailsModal(eventId) {
                             </div>
                         </div>
                         <div class="flex space-x-3">
-                            <button onclick="handleBookEvent(${event.id}, '${event.title}')"
+                            <button onclick="handleBookEvent(${Number(event.id)}, this.dataset.eventTitle)"
+                                    data-event-title="${escapeHtml(event.title)}"
                                     class="flex-1 bg-emerald-600 hover:bg-emerald-700 shadow-lg hover:shadow-sm  text-white px-6 py-3 rounded-lg font-medium">
                                 Book Tickets
                             </button>
@@ -458,9 +513,9 @@ async function showEventDetailsModal(eventId) {
     }
 }
 function closeModal() {
-    const modal = document.querySelector('.fixed.inset-0');
-    if (modal) {
-        modal.remove();
+    const modals = document.querySelectorAll('.fixed.inset-0');
+    if (modals.length > 0) {
+        modals[modals.length - 1].remove();
     }
 }
 async function loadStats() {
@@ -524,8 +579,11 @@ const teamToLeagueMap = {
     'lille': 'Ligue 1'
 };
 function getLeagueFromEvent(event) {
-    const title = event.title.toLowerCase().trim();
-    const venue = event.venue.toLowerCase();
+    if (event?.leagueName) {
+        return event.leagueName;
+    }
+    const title = (event?.title || '').toLowerCase().trim();
+    const venue = (event?.venue || '').toLowerCase();
     // First, check for explicit Champions League mentions (fixed typo)
     if (title.includes('champions league')) {
         return 'Champions League';
@@ -809,7 +867,8 @@ async function addToWishlist(eventId) {
         }
 
         // Update button state
-        const button = document.querySelector(`[onclick*="addToWishlist(${eventId})"]`);
+        const button = document.querySelector(`.wishlist-btn[data-event-id="${eventId}"]`)
+            || document.querySelector(`[onclick*="addToWishlist(${eventId})"]`);
         if (button) {
             button.classList.add('added');
             button.innerHTML = '<i class="fas fa-heart"></i>';
@@ -855,7 +914,8 @@ async function removeFromWishlist(eventId) {
         }
 
         // Update button state
-        const button = document.querySelector(`[onclick*="removeFromWishlist(${eventId})"]`);
+        const button = document.querySelector(`.wishlist-btn[data-event-id="${eventId}"]`)
+            || document.querySelector(`[onclick*="removeFromWishlist(${eventId})"]`);
         if (button) {
             button.classList.remove('added');
             button.innerHTML = '<i class="far fa-heart"></i>';
@@ -878,7 +938,7 @@ function showSuccessMessage(message) {
     successDiv.innerHTML = `
         <div class="flex items-center">
             <i class="fas fa-check-circle mr-2"></i>
-            <span>${message}</span>
+            <span>${escapeHtml(message)}</span>
         </div>
     `;
     
@@ -898,7 +958,8 @@ async function checkWishlistStatus() {
     const wishlistButtons = document.querySelectorAll('.wishlist-btn');
     
     for (const button of wishlistButtons) {
-        const eventId = button.getAttribute('onclick')?.match(/addToWishlist\((\d+)\)/)?.[1];
+        const eventId = button.dataset.eventId
+            || button.getAttribute('onclick')?.match(/addToWishlist\((\d+)\)/)?.[1];
         if (!eventId) continue;
 
         try {
@@ -916,7 +977,7 @@ async function checkWishlistStatus() {
                     button.classList.add('added');
                     button.innerHTML = '<i class="fas fa-heart"></i>';
                     button.title = 'Remove from Wishlist';
-                    button.onclick = () => removeFromWishlist(eventId);
+                    button.onclick = () => removeFromWishlist(Number(eventId));
                 }
             }
         } catch (error) {

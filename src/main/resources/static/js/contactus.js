@@ -13,25 +13,41 @@ document.addEventListener('DOMContentLoaded', function () {
     function initializeContactPage() {
         checkAuthStatus();
         setupEventListeners();
-        enhanceFormInteractions();
-        addAdvancedAnimations();
-        setupFormValidation();
         initializeVisualEffects();
-        addLoadingTransitions();
+    }
+
+    function escapeHtml(text) {
+        const div = document.createElement('div');
+        div.textContent = text == null ? '' : String(text);
+        return div.innerHTML;
+    }
+
+    function parseStoredUser() {
+        try {
+            const raw = getStoredData('userData');
+            return raw ? JSON.parse(raw) : null;
+        } catch {
+            return null;
+        }
     }
 
     function checkAuthStatus() {
-        const token = getStoredData('authToken');
-        const userData = getStoredData('userData');
+        if (window.FootballTixLayout) {
+            window.FootballTixLayout.renderNavbar();
+        }
 
-        if (token && userData) {
-            handleLoggedInState();
+        const token = getStoredData('accessToken') || getStoredData('jwtToken');
+        const userData = parseStoredUser();
+        const role = (getStoredData('userRole') || userData?.role || '').toUpperCase();
+
+        if (token) {
+            handleLoggedInState(userData, role);
         } else {
             handleLoggedOutState();
         }
     }
 
-    function handleLoggedInState() {
+    function handleLoggedInState(userData, role) {
         // Show auth status with smooth animation
         if (authStatus) {
             authStatus.classList.remove('hidden');
@@ -47,14 +63,14 @@ document.addEventListener('DOMContentLoaded', function () {
         // Hide sign-in links with fade out animation
         hideSignInElements();
 
-        const userData = JSON.parse(getStoredData('userData'));
-        if (userData && userData.role === 'ADMIN') {
+        if (role === 'ADMIN') {
             addAdminFeatures();
-            console.log('Admin user logged in');
         }
 
-        // Add welcome animation
-        showWelcomeMessage(userData);
+        const displayName = userData?.name || userData?.firstName || userData?.username || getStoredData('username');
+        if (displayName) {
+            showWelcomeMessage({ name: displayName });
+        }
     }
 
     function handleLoggedOutState() {
@@ -110,7 +126,7 @@ document.addEventListener('DOMContentLoaded', function () {
             welcomeDiv.innerHTML = `
                 <div class="flex items-center">
                     <i class="fas fa-user-circle mr-2"></i>
-                    <span>Welcome back, ${userData.name}!</span>
+                    <span>Welcome back, ${escapeHtml(userData.name)}!</span>
                 </div>
             `;
 
@@ -132,6 +148,7 @@ document.addEventListener('DOMContentLoaded', function () {
     }
 
     function addAdminFeatures() {
+        if (contactForm?.querySelector('.admin-badge')) return;
         // Add admin badge to contact form
         const adminBadge = document.createElement('div');
         adminBadge.className = 'admin-badge bg-emerald-100 border border-emerald-300 rounded-lg p-3 mb-6';
@@ -170,18 +187,38 @@ document.addEventListener('DOMContentLoaded', function () {
         // Enhanced form field interactions
         setupAdvancedFormFieldInteractions();
 
-        // Social media links with hover effects
-        setupEnhancedSocialMediaLinks();
-
-        // Quick help links with animations
-        setupAnimatedQuickHelpLinks();
-
-        // Add scroll-based effects
-        setupScrollEffects();
+        // Back-to-top button if present
+        const backToTopBtn = document.getElementById('back-to-top');
+        if (backToTopBtn) {
+            window.addEventListener('scroll', () => {
+                if (window.pageYOffset > 300) {
+                    backToTopBtn.style.opacity = '1';
+                    backToTopBtn.style.transform = 'translateY(0)';
+                } else {
+                    backToTopBtn.style.opacity = '0';
+                    backToTopBtn.style.transform = 'translateY(20px)';
+                }
+            }, { passive: true });
+            backToTopBtn.addEventListener('click', () => {
+                window.scrollTo({ top: 0, behavior: 'smooth' });
+            });
+        }
     }
 
     function handleFormSubmission(event) {
         event.preventDefault();
+
+        const fields = contactForm.querySelectorAll('input:not([type="checkbox"]), select, textarea');
+        let allValid = true;
+        fields.forEach(field => {
+            if (!validateField(field)) {
+                allValid = false;
+            }
+        });
+        if (!allValid) {
+            showEnhancedMessage('Please correct the highlighted fields before sending.', 'error');
+            return;
+        }
 
         const formData = new FormData(contactForm);
         const submitButton = contactForm.querySelector('button[type="submit"]');
@@ -206,21 +243,22 @@ document.addEventListener('DOMContentLoaded', function () {
 
     function simulateFormSubmission(formData, submitButton, originalText) {
         const steps = [
-            { message: 'Validating data...', delay: 500 },
-            { message: 'Connecting to server...', delay: 800 },
-            { message: 'Sending message...', delay: 1000 },
-            { message: 'Processing...', delay: 500 }
+            { message: 'Validating data...', delay: 400 },
+            { message: 'Connecting to server...', delay: 500 },
+            { message: 'Sending message...', delay: 600 },
+            { message: 'Processing...', delay: 400 }
         ];
 
         let currentStep = 0;
 
         function nextStep() {
             if (currentStep < steps.length) {
-                updateLoadingMessage(steps[currentStep].message);
+                const step = steps[currentStep];
+                updateLoadingMessage(step.message);
                 setTimeout(() => {
                     currentStep++;
                     nextStep();
-                }, steps[currentStep - 1]?.delay || 500);
+                }, step.delay);
             } else {
                 // Complete submission
                 completeFormSubmission(formData, submitButton, originalText);
@@ -309,10 +347,13 @@ document.addEventListener('DOMContentLoaded', function () {
     }
 
     function handleLogout() {
+        if (window.FootballTixLayout) {
+            window.FootballTixLayout.logout();
+            return;
+        }
         // Clear stored data
-        removeStoredData('authToken');
-        removeStoredData('userData');
-        removeStoredData('userProfile');
+        ['accessToken', 'jwtToken', 'authToken', 'userId', 'username', 'userRole', 'userData', 'userProfile', 'loginTime', 'sessionExpiry']
+            .forEach(removeStoredData);
 
         // Show logout animation
         const logoutMessage = document.createElement('div');
@@ -339,7 +380,7 @@ document.addEventListener('DOMContentLoaded', function () {
     }
 
     function setupAdvancedFormFieldInteractions() {
-        const formFields = contactForm?.querySelectorAll('input, select, textarea');
+        const formFields = contactForm?.querySelectorAll('input:not([type="checkbox"]), select, textarea');
 
         formFields?.forEach(field => {
             // Add floating label effect
@@ -381,15 +422,13 @@ document.addEventListener('DOMContentLoaded', function () {
         }, 500);
     }
 
-    // ... (continuing with enhanced validation, animations, and effects)
-
     function validateField(field) {
         const value = field.value.trim();
         const fieldName = field.name;
         let isValid = true;
         let errorMessage = '';
 
-        // Remove existing error styling with animation
+        // Remove existing error styling cleanly before re-evaluating
         field.classList.remove('error');
         removeFieldError(field);
 
@@ -412,7 +451,7 @@ document.addEventListener('DOMContentLoaded', function () {
                 break;
 
             case 'phone':
-                if (value && !/^[\+]?[1-9][\d]{0,15}$/.test(value.replace(/\s/g, ''))) {
+                if (value && !/^[\+]?[0-9][\d\s\-()]{5,20}$/.test(value)) {
                     isValid = false;
                     errorMessage = '📱 Please enter a valid phone number';
                 }
@@ -449,8 +488,9 @@ document.addEventListener('DOMContentLoaded', function () {
     function showEnhancedFieldError(field, message) {
         const errorDiv = document.createElement('div');
         errorDiv.className = 'field-error text-red-600 text-sm mt-1 flex items-center animate-slide-in';
-        errorDiv.innerHTML = `<i class="fas fa-exclamation-circle mr-1"></i>${message}`;
         errorDiv.id = `${field.id}-error`;
+        errorDiv.innerHTML = `<i class="fas fa-exclamation-circle mr-1"></i><span></span>`;
+        errorDiv.querySelector('span').textContent = message;
 
         field.parentElement.appendChild(errorDiv);
     }
@@ -458,8 +498,7 @@ document.addEventListener('DOMContentLoaded', function () {
     function removeFieldError(field) {
         const existingError = document.getElementById(`${field.id}-error`);
         if (existingError) {
-            existingError.classList.add('animate-fade-out');
-            setTimeout(() => existingError.remove(), 300);
+            existingError.remove();
         }
     }
 
@@ -477,16 +516,17 @@ document.addEventListener('DOMContentLoaded', function () {
             'error': 'bg-red-500',
             'warning': 'bg-yellow-500',
             'info': 'bg-blue-500'
-        }[type];
+        }[type] || 'bg-blue-500';
 
         messageDiv.innerHTML = `
             <div class="${bgColor} text-white px-6 py-4 rounded-xl shadow-2xl">
                 <div class="flex items-center">
                     <i class="fas fa-${getMessageIcon(type)} mr-3 text-lg"></i>
-                    <span class="font-medium">${message}</span>
+                    <span class="font-medium"></span>
                 </div>
             </div>
         `;
+        messageDiv.querySelector('span').textContent = message;
 
         document.body.appendChild(messageDiv);
 

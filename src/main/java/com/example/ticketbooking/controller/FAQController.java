@@ -10,6 +10,6 @@ public class FAQController {
 
     @GetMapping
     public String getFAQPage() {
-        return "faq";
+        return "forward:/faq.html";
     }
 }

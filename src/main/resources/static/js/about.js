@@ -117,21 +117,44 @@ document.addEventListener('DOMContentLoaded', function () {
         }
     ];
 
-    // Dynamic Statistics (these would normally come from your API)
+    // Dynamic Statistics (populated live from /api/about/stats with safe numeric defaults)
     const currentStats = {
         totalEvents: 100,
         totalLeagues: 6,
-        activeLeagues: null,
-        teamMembers: 4
+        activeLeagues: 6,
+        teamMembers: teamMembers.length
     };
+
+    function escapeHtml(text) {
+        const div = document.createElement('div');
+        div.textContent = text == null ? '' : String(text);
+        return div.innerHTML;
+    }
+
+    async function loadLiveStats() {
+        try {
+            const response = await fetch(`${API_BASE_URL}/stats`);
+            if (response.ok) {
+                const data = await response.json();
+                if (typeof data.totalEvents === 'number') currentStats.totalEvents = data.totalEvents;
+                if (typeof data.totalLeagues === 'number') currentStats.totalLeagues = data.totalLeagues;
+                if (typeof data.activeLeagues === 'number') currentStats.activeLeagues = data.activeLeagues;
+            }
+        } catch (error) {
+            console.warn('Could not load live about stats, using defaults:', error);
+        }
+    }
 
     // Enhanced Authentication State Management
     const isLoggedIn = checkAuthStatus();
 
     function checkAuthStatus() {
         try {
-            const token = sessionStorage.getItem('authToken') || localStorage.getItem('authToken');
-            return token !== null;
+            const token = localStorage.getItem('accessToken')
+                || localStorage.getItem('jwtToken')
+                || sessionStorage.getItem('accessToken')
+                || localStorage.getItem('authToken');
+            return Boolean(token);
         } catch {
             return false;
         }
@@ -139,7 +162,13 @@ document.addEventListener('DOMContentLoaded', function () {
 
     function getStoredData(key) {
         try {
-            return JSON.parse(sessionStorage.getItem(key) || localStorage.getItem(key) || 'null');
+            const raw = localStorage.getItem(key) ?? sessionStorage.getItem(key);
+            if (raw === null || raw === undefined) return null;
+            try {
+                return JSON.parse(raw);
+            } catch {
+                return raw;
+            }
         } catch {
             return null;
         }
@@ -166,7 +195,10 @@ document.addEventListener('DOMContentLoaded', function () {
         }
     }
 
-    // Handle Authentication UI with enhanced animations
+    // Handle Authentication UI (delegate navbar to FootballTixLayout when available)
+    if (window.FootballTixLayout) {
+        window.FootballTixLayout.renderNavbar();
+    }
     if (isLoggedIn) {
         handleLoggedInState();
     } else {
@@ -178,7 +210,8 @@ document.addEventListener('DOMContentLoaded', function () {
             signInLink.style.display = 'none';
         }
 
-        const user = getStoredData('user') || {};
+        const user = getStoredData('userData') || getStoredData('user') || {};
+        const displayName = user.name || user.firstName || user.username || localStorage.getItem('username') || 'User';
 
         if (authStatus) {
             authStatus.innerHTML = `
@@ -186,14 +219,14 @@ document.addEventListener('DOMContentLoaded', function () {
                     <div class="flex items-center space-x-3">
                         <div class="relative">
                             <div class="w-12 h-12 bg-gradient-to-br from-blue-500 via-emerald-500 to-pink-500 rounded-full flex items-center justify-center ring-4 ring-white/30 shadow-lg animate-pulse-glow">
-                                <span class="text-white text-lg font-bold animate-bounce-gentle">${(user.name || 'U').charAt(0).toUpperCase()}</span>
+                                <span class="text-white text-lg font-bold animate-bounce-gentle">${escapeHtml(displayName.charAt(0).toUpperCase())}</span>
                             </div>
                             <div class="absolute -bottom-1 -right-1 w-4 h-4 bg-green-500 rounded-full border-2 border-white shadow-sm flex items-center justify-center animate-ping-slow">
                                 <div class="w-2 h-2 bg-green-400 rounded-full"></div>
                             </div>
                         </div>
                         <div>
-                            <div class="text-white font-bold text-lg animate-text-shimmer bg-gradient-to-r from-white via-blue-200 to-white bg-clip-text">Welcome back, ${user.name || 'User'}!</div>
+                            <div class="text-white font-bold text-lg animate-text-shimmer bg-gradient-to-r from-white via-blue-200 to-white bg-clip-text">Welcome back, ${escapeHtml(displayName)}!</div>
                             <div class="text-blue-200 text-sm flex items-center space-x-1">
                                 <span class="animate-pulse">⚽</span>
                                 <span>Ready for the next match?</span>
@@ -231,8 +264,12 @@ document.addEventListener('DOMContentLoaded', function () {
     }
 
     function handleLogout() {
-        removeStoredData('authToken');
-        removeStoredData('user');
+        if (window.FootballTixLayout) {
+            window.FootballTixLayout.logout();
+            return;
+        }
+        ['accessToken', 'jwtToken', 'authToken', 'userId', 'username', 'userRole', 'userData', 'user', 'loginTime', 'sessionExpiry']
+            .forEach(removeStoredData);
 
         // Enhanced transition effect with particles
         createLogoutParticles();
@@ -279,8 +316,9 @@ document.addEventListener('DOMContentLoaded', function () {
     function animateCounter(element, target, duration = 2000) {
         if (!element) return;
 
+        const safeTarget = Number(target) || 0;
         const start = 0;
-        const increment = target / (duration / 16);
+        const increment = safeTarget / Math.max(1, duration / 16);
         let current = start;
 
         // Add glowing effect during animation
@@ -288,9 +326,9 @@ document.addEventListener('DOMContentLoaded', function () {
         element.style.transform = 'scale(1.1)';
 
         const updateCounter = () => {
-            if (current < target) {
+            if (current < safeTarget && increment > 0) {
                 current += increment;
-                element.textContent = Math.floor(current).toLocaleString();
+                element.textContent = Math.floor(Math.min(current, safeTarget)).toLocaleString();
 
                 // Add random color pulse during counting
                 if (Math.random() > 0.8) {
@@ -302,7 +340,7 @@ document.addEventListener('DOMContentLoaded', function () {
 
                 requestAnimationFrame(updateCounter);
             } else {
-                element.textContent = target.toLocaleString();
+                element.textContent = safeTarget.toLocaleString();
                 element.style.textShadow = '';
                 element.style.transform = 'scale(1)';
 
@@ -341,7 +379,8 @@ document.addEventListener('DOMContentLoaded', function () {
     }
 
     // Initialize counters with enhanced staggered animation
-    function initializeCounters() {
+    async function initializeCounters() {
+        await loadLiveStats();
         setTimeout(() => {
             animateCounter(totalEventsEl, currentStats.totalEvents, 2500);
             createRippleEffect(totalEventsEl);
@@ -943,8 +982,12 @@ document.addEventListener('DOMContentLoaded', function () {
     }
 
     function closeModal(modal) {
+        if (!modal) return;
         modal.style.opacity = '0';
-        document.getElementById('modal-content').style.transform = 'scale(0.95)';
+        const content = modal.querySelector('#modal-content, #easter-egg-modal') || modal.firstElementChild;
+        if (content) {
+            content.style.transform = 'scale(0.95)';
+        }
         setTimeout(() => {
             if (document.body.contains(modal)) {
                 document.body.removeChild(modal);
@@ -1130,6 +1173,9 @@ document.addEventListener('DOMContentLoaded', function () {
 
     // Theme Management with smooth transitions
     function applyThemePreference() {
+        if (window.FootballTixLayout) {
+            return;
+        }
         const savedTheme = getStoredData('theme');
         const prefersDark = window.matchMedia('(prefers-color-scheme: dark)').matches;
 
@@ -1607,10 +1653,8 @@ document.addEventListener('DOMContentLoaded', function () {
         ];
 
         document.addEventListener('keydown', (e) => {
+            if (e.target && e.target.matches && e.target.matches('input, textarea, [contenteditable]')) return;
             konamiCode.push(e.code);
-
-            // Show key press indicator
-            showKeyPressIndicator(e.code);
 
             if (konamiCode.length > konamiSequence.length) {
                 konamiCode.shift();
@@ -1664,85 +1708,28 @@ document.addEventListener('DOMContentLoaded', function () {
             }, 1000);
         }
 
-        // Add click particle explosion animation
-        const explosionStyle = document.createElement('style');
-        explosionStyle.textContent = `
-            @keyframes clickParticleExplode {
-                0% {
-                    transform: translate(-50%, -50%) scale(0);
-                    opacity: 1;
+        // Add click particle explosion animation once
+        if (!document.getElementById('click-particle-explode-style')) {
+            const explosionStyle = document.createElement('style');
+            explosionStyle.id = 'click-particle-explode-style';
+            explosionStyle.textContent = `
+                @keyframes clickParticleExplode {
+                    0% {
+                        transform: translate(-50%, -50%) scale(0);
+                        opacity: 1;
+                    }
+                    50% {
+                        transform: translate(-50%, -50%) translate(30px, -30px) scale(1.2);
+                        opacity: 1;
+                    }
+                    100% {
+                        transform: translate(-50%, -50%) translate(-40px, -80px) scale(0);
+                        opacity: 0;
+                    }
                 }
-                50% {
-                    transform: translate(-50%, -50%) translate(${Math.random() * 100 - 50}px, ${Math.random() * 100 - 50}px) scale(1.2);
-                    opacity: 1;
-                }
-                100% {
-                    transform: translate(-50%, -50%) translate(${Math.random() * 200 - 100}px, ${Math.random() * 200 - 100}px) scale(0);
-                    opacity: 0;
-                }
-            }
-        `;
-        document.head.appendChild(explosionStyle);
-        setTimeout(() => {
-            if (document.head.contains(explosionStyle)) {
-                document.head.removeChild(explosionStyle);
-            }
-        }, 1000);
-    }
-
-    // Visual feedback for key presses
-    function showKeyPressIndicator(keyCode) {
-        const indicator = document.createElement('div');
-        indicator.textContent = keyCode.replace('Arrow', '').replace('Key', '');
-        indicator.style.cssText = `
-            position: fixed;
-            top: 20px;
-            right: 20px;
-            background: rgba(0, 0, 0, 0.8);
-            color: white;
-            padding: 8px 12px;
-            border-radius: 8px;
-            font-family: monospace;
-            font-size: 12px;
-            z-index: 1000;
-            animation: keyIndicator 1s ease-out forwards;
-        `;
-
-        document.body.appendChild(indicator);
-        setTimeout(() => {
-            if (document.body.contains(indicator)) {
-                document.body.removeChild(indicator);
-            }
-        }, 1000);
-
-        // Add key indicator animation
-        const keyStyle = document.createElement('style');
-        keyStyle.textContent = `
-            @keyframes keyIndicator {
-                0% {
-                    opacity: 0;
-                    transform: translateY(-20px) scale(0.8);
-                }
-                20% {
-                    opacity: 1;
-                    transform: translateY(0) scale(1.1);
-                }
-                80% {
-                    opacity: 1;
-                    transform: translateY(0) scale(1);
-                }
-                100% {
-                    opacity: 0;
-                    transform: translateY(20px) scale(0.8);
-                }
-            }
-        `;
-        document.head.appendChild(keyStyle);
-        setTimeout(() => {
-            if (document.head.contains(keyStyle)) {
-                document.head.removeChild(keyStyle);
-            }
-        }, 1000);
+            `;
+            document.head.appendChild(explosionStyle);
+        }
     }
 
     // Enhanced easter egg modal with 3D effects
@@ -1767,7 +1754,7 @@ document.addEventListener('DOMContentLoaded', function () {
                    
                     <div class="relative z-10">
                         <div class="text-8xl mb-6 animate-bounce-gentle">🎉</div>
-                        <h3 class="text-3xl font-bold mb-6 bg-gradient-to-r from-yellow-600 via-orange-600 to-red-600 bg-clip-text text-transparent">${message}</h3>
+                        <h3 class="text-3xl font-bold mb-6 bg-gradient-to-r from-yellow-600 via-orange-600 to-red-600 bg-clip-text text-transparent">${escapeHtml(message)}</h3>
                         <p class="text-gray-600 mb-8 text-lg">You've unlocked a special FootballTix surprise!</p>
                         <button id="close-easter-egg" class="bg-gradient-to-r from-yellow-500 via-orange-500 to-red-500 hover:from-yellow-600 hover:via-orange-600 hover:to-red-600 text-white px-8 py-4 rounded-2xl font-bold text-lg transition-all duration-300 transform hover:scale-110 hover:shadow-2xl active:scale-95">
                             <span class="flex items-center space-x-2" id="easter-button-text">
@@ -1784,38 +1771,45 @@ document.addEventListener('DOMContentLoaded', function () {
 
         // Enhanced entrance animation
         setTimeout(() => {
-            document.getElementById('easter-egg-modal').style.transform = 'scale(1) rotateY(0deg)';
+            const inner = modal.querySelector('#easter-egg-modal');
+            if (inner) inner.style.transform = 'scale(1) rotateY(0deg)';
         }, 10);
 
         // Create celebration particles
         createCelebrationParticles(modal);
 
-        // Event listeners
-        document.getElementById('close-easter-egg').addEventListener('click', () => {
-            closeModal(modal);
-        });
-
-        modal.addEventListener('click', (e) => {
-            if (e.target === modal) {
-                closeModal(modal);
-            }
-        });
-
-        // Auto close after 8 seconds with countdown
+        // Auto close after 8 seconds with countdown (cleaned up on any dismiss)
         let countdown = 8;
+        let closed = false;
         const countdownSpan = document.createElement('span');
         countdownSpan.id = 'easter-countdown';
         countdownSpan.textContent = ` (${countdown})`;
-        document.querySelector('#easter-button-text > span:first-child').appendChild(countdownSpan);
+        const buttonLabel = modal.querySelector('#easter-button-text > span:first-child');
+        if (buttonLabel) buttonLabel.appendChild(countdownSpan);
 
         const countdownInterval = setInterval(() => {
             countdown--;
             countdownSpan.textContent = ` (${countdown})`;
             if (countdown <= 0) {
-                clearInterval(countdownInterval);
-                closeModal(modal);
+                dismiss();
             }
         }, 1000);
+
+        function dismiss() {
+            if (closed) return;
+            closed = true;
+            clearInterval(countdownInterval);
+            closeModal(modal);
+        }
+
+        // Event listeners
+        modal.querySelector('#close-easter-egg')?.addEventListener('click', dismiss);
+
+        modal.addEventListener('click', (e) => {
+            if (e.target === modal) {
+                dismiss();
+            }
+        });
     }
 
     // Celebration particles for easter egg
@@ -1846,8 +1840,8 @@ document.addEventListener('DOMContentLoaded', function () {
 
     // Activate super fan mode for Konami code
     function activateEnhancedSuperFanMode() {
-        // Example: Change body background to football theme and show message
-        document.body.style.backgroundImage = "url('https://example.com/football-background.jpg')";
+        const previousBg = document.body.style.backgroundImage;
+        document.body.style.backgroundImage = "linear-gradient(135deg, #0f172a 0%, #1e3a8a 50%, #065f46 100%)";
         document.body.style.backgroundSize = "cover";
         const message = document.createElement('div');
         message.textContent = "Super Fan Mode Activated! ⚽🏆";
@@ -1871,7 +1865,7 @@ document.addEventListener('DOMContentLoaded', function () {
             }
             // Reset background after 10 seconds
             setTimeout(() => {
-                document.body.style.backgroundImage = "";
+                document.body.style.backgroundImage = previousBg;
             }, 10000);
         }, 3000);
     }

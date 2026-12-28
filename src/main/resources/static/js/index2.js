@@ -19,7 +19,7 @@ function initCarousel() {
     const indicators = document.querySelectorAll('.indicator');
     const prevBtn = document.querySelector('.carousel-nav.prev');
     const nextBtn = document.querySelector('.carousel-nav.next');
-    s
+
     // Check if all required elements exist
     if (!carousel || items.length === 0) {
         console.warn('Carousel elements not found');
@@ -93,80 +93,31 @@ function initCarousel() {
     startAutoplay();
 }
 
-// Login/Logout functionality
+// Login/Logout functionality (delegated to layout.js when available)
 function initAuthSystem() {
-    const loginLink = document.getElementById('login-link');
+    if (window.FootballTixLayout) {
+        return;
+    }
     const logoutLink = document.getElementById('logout-link');
     const logoutMobileLink = document.getElementById('logout-mobile-link');
 
-    // Elements to show/hide on login/logout
-    const authElements = {
-        toShowOnLogin: [
-            'logout-link',
-            'profile-link',
-            'admin-link',
-            'admin-profile-link',
-            'logout-mobile-link',
-            'profile-mobile-link',
-            'admin-mobile-link',
-            'admin-profile-mobile-link'
-        ],
-        toHideOnLogin: ['login-link']
-    };
-
-    function handleLogin() {
-        authElements.toShowOnLogin.forEach(id => {
-            const element = document.getElementById(id);
-            if (element) {
-                element.classList.remove('hidden');
-            }
-        });
-
-        authElements.toHideOnLogin.forEach(id => {
-            const element = document.getElementById(id);
-            if (element) {
-                element.classList.add('hidden');
-            }
-        });
+    function performLogout(e) {
+        e.preventDefault();
+        if (typeof window.handleLogout === 'function') {
+            window.handleLogout();
+        } else {
+            ['accessToken', 'userId', 'userData', 'userRole', 'username', 'loginTime', 'sessionExpiry']
+                .forEach(k => localStorage.removeItem(k));
+            window.location.href = 'login.html';
+        }
     }
 
-    function handleLogout() {
-        authElements.toShowOnLogin.forEach(id => {
-            const element = document.getElementById(id);
-            if (element) {
-                element.classList.add('hidden');
-            }
-        });
-
-        authElements.toHideOnLogin.forEach(id => {
-            const element = document.getElementById(id);
-            if (element) {
-                element.classList.remove('hidden');
-            }
-        });
-    }
-
-    // Add event listeners
-    if (loginLink) {
-        loginLink.addEventListener('click', function (e) {
-            e.preventDefault();
-            handleLogin();
-        });
-    }
-
-    // Add logout event listeners to both desktop and mobile logout links
     if (logoutLink) {
-        logoutLink.addEventListener('click', function (e) {
-            e.preventDefault();
-            handleLogout();
-        });
+        logoutLink.addEventListener('click', performLogout);
     }
 
     if (logoutMobileLink) {
-        logoutMobileLink.addEventListener('click', function (e) {
-            e.preventDefault();
-            handleLogout();
-        });
+        logoutMobileLink.addEventListener('click', performLogout);
     }
 }
 

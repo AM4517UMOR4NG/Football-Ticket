@@ -298,6 +298,137 @@ class FunctionalIntegrityTests {
                 "FOOTBALLTIX|REF:" + bookingRef + "|EVENT:" + saved.getEvent().getId() + "|QTY:2|STATUS:PENDING");
     }
 
+    @Test
+    void dashboardsLoadLazyEventTitlesAndAllowAdminOnCashierDashboard() throws Exception {
+        User buyer = registerAndFetchUser("dash", "Strong#Pass92");
+        String buyerToken = loginAndGetToken(buyer.getUsername(), "Strong#Pass92");
+        String cashierToken = loginAndGetToken("cashier1", "Alogo.situ24");
+        String adminToken = loginAndGetToken("Alogo12", "Alogo.situ24");
+
+        Event event = eventRepository.findAll().stream()
+                .filter(e -> e.getStatus() == Event.EventStatus.ACTIVE && e.getEventDate().isAfter(LocalDateTime.now()) && e.getAvailableSeats() >= 1)
+                .findFirst()
+                .orElseThrow();
+
+        MvcResult createRes = mockMvc.perform(post("/api/bookings")
+                        .header("Authorization", "Bearer " + buyerToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of("eventId", event.getId(), "numberOfTickets", 1))))
+                .andExpect(status().isOk())
+                .andReturn();
+
+        String bookingRef = objectMapper.readTree(createRes.getResponse().getContentAsString())
+                .get("bookingReference").asText();
+
+        mockMvc.perform(get("/api/cashier/dashboard/bookings")
+                        .header("Authorization", "Bearer " + cashierToken))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[?(@.bookingReference == '" + bookingRef + "')].eventTitle",
+                        org.hamcrest.Matchers.hasItem(event.getTitle())));
+
+        mockMvc.perform(get("/api/cashier/dashboard/bookings")
+                        .header("Authorization", "Bearer " + adminToken))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[?(@.bookingReference == '" + bookingRef + "')].eventTitle",
+                        org.hamcrest.Matchers.hasItem(event.getTitle())));
+
+        mockMvc.perform(get("/api/public/cashier/bookings")
+                        .header("Authorization", "Bearer " + cashierToken))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[?(@.bookingReference == '" + bookingRef + "')].eventTitle",
+                        org.hamcrest.Matchers.hasItem(event.getTitle())));
+
+        mockMvc.perform(get("/api/user/dashboard/bookings")
+                        .header("Authorization", "Bearer " + buyerToken))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].bookingReference").value(bookingRef))
+                .andExpect(jsonPath("$[0].eventTitle").value(event.getTitle()));
+    }
+
+    @Test
+    void staticPageControllersForwardToExistingStaticHtmlFiles() throws Exception {
+        mockMvc.perform(get("/faq"))
+                .andExpect(status().isOk())
+                .andExpect(forwardedUrl("/faq.html"));
+
+        mockMvc.perform(get("/terms"))
+                .andExpect(status().isOk())
+                .andExpect(forwardedUrl("/terms.html"));
+
+        mockMvc.perform(get("/privacypolicy"))
+                .andExpect(status().isOk())
+                .andExpect(forwardedUrl("/privacy-policy.html"));
+    }
+
+    @Test
+    void deletingBookingUserOrEventRestoresSeatsAndCleansWishlists() throws Exception {
+        User buyer = registerAndFetchUser("delu", "Strong#Pass92");
+        User wisher = registerAndFetchUser("delw", "Strong#Pass92");
+        String buyerToken = loginAndGetToken(buyer.getUsername(), "Strong#Pass92");
+        String wisherToken = loginAndGetToken(wisher.getUsername(), "Strong#Pass92");
+        String adminToken = loginAndGetToken("Alogo12", "Alogo.situ24");
+
+        Event event = new Event();
+        event.setTitle("Delete Cascade Test Match " + UUID.randomUUID().toString().substring(0, 6));
+        event.setDescription("Cascade cleanup test");
+        event.setVenue("Test Stadium");
+        event.setEventDate(LocalDateTime.now().plusDays(12));
+        event.setTotalSeats(10);
+        event.setAvailableSeats(10);
+        event.setPrice(new BigDecimal("150000.00"));
+        event.setStatus(Event.EventStatus.ACTIVE);
+        event = eventRepository.save(event);
+
+        // Add to buyer wishlist and create booking of 3 seats
+        mockMvc.perform(post("/api/wishlist/add")
+                        .header("Authorization", "Bearer " + buyerToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of("eventId", event.getId()))))
+                .andExpect(status().isOk());
+
+        MvcResult bookRes = mockMvc.perform(post("/api/bookings")
+                        .header("Authorization", "Bearer " + buyerToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of("eventId", event.getId(), "numberOfTickets", 3))))
+                .andExpect(status().isOk())
+                .andReturn();
+        long bookingId = objectMapper.readTree(bookRes.getResponse().getContentAsString()).get("id").asLong();
+        assertThat(eventRepository.findById(event.getId()).orElseThrow().getAvailableSeats()).isEqualTo(7);
+
+        // Deleting booking restores seats to 10
+        mockMvc.perform(delete("/api/admin/bookings/" + bookingId)
+                        .header("Authorization", "Bearer " + adminToken))
+                .andExpect(status().isOk());
+        assertThat(eventRepository.findById(event.getId()).orElseThrow().getAvailableSeats()).isEqualTo(10);
+
+        // Book 2 seats again, then delete user -> cleans wishlist & restores seats to 10
+        mockMvc.perform(post("/api/bookings")
+                        .header("Authorization", "Bearer " + buyerToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of("eventId", event.getId(), "numberOfTickets", 2))))
+                .andExpect(status().isOk());
+        assertThat(eventRepository.findById(event.getId()).orElseThrow().getAvailableSeats()).isEqualTo(8);
+
+        mockMvc.perform(delete("/api/admin/users/" + buyer.getId())
+                        .header("Authorization", "Bearer " + adminToken))
+                .andExpect(status().isOk());
+        assertThat(eventRepository.findById(event.getId()).orElseThrow().getAvailableSeats()).isEqualTo(10);
+
+        // Another user wishlists the event, then admin deletes event -> succeeds cleanly
+        mockMvc.perform(post("/api/wishlist/add")
+                        .header("Authorization", "Bearer " + wisherToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of("eventId", event.getId()))))
+                .andExpect(status().isOk());
+
+        mockMvc.perform(delete("/api/events/" + event.getId())
+                        .header("Authorization", "Bearer " + adminToken))
+                .andExpect(status().isOk());
+
+        mockMvc.perform(get("/api/events/" + event.getId()))
+                .andExpect(status().isNotFound());
+    }
+
     private User registerAndFetchUser(String prefix, String password) throws Exception {
         String suffix = UUID.randomUUID().toString().substring(0, 6);
         String username = prefix + "_" + suffix;

@@ -341,6 +341,69 @@ class SecurityHardeningTests {
                 .andExpect(header().string("Referrer-Policy", "strict-origin-when-cross-origin"));
     }
 
+    @Test
+    void terminalStatesCannotBeOverwrittenAndNotFoundReturns404AndSearchIsCaseInsensitive() throws Exception {
+        User buyer = registerAndFetchUser("term", "Strong#Pass92");
+        String buyerToken = loginAndGetToken(buyer.getUsername(), "Strong#Pass92");
+        String adminToken = loginAndGetToken("Alogo12", "Alogo.situ24");
+        Event event = eventRepository.findAll().get(0);
+
+        // 1. ResourceNotFoundException returns 404 (not 400)
+        mockMvc.perform(get("/api/admin/users/9999999")
+                        .header("Authorization", "Bearer " + adminToken))
+                .andExpect(status().isNotFound());
+
+        // 2. Case-insensitive user search finds Alogo12 using uppercase query
+        mockMvc.perform(get("/api/admin/users/search")
+                        .param("q", "ALOGO12")
+                        .header("Authorization", "Bearer " + adminToken))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[*].username", org.hamcrest.Matchers.hasItem("Alogo12")));
+
+        // 3. Cancelled booking cannot be resurrected by late Midtrans settlement webhook
+        MvcResult createRes = mockMvc.perform(post("/api/bookings")
+                        .header("Authorization", "Bearer " + buyerToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of("eventId", event.getId(), "numberOfTickets", 1))))
+                .andExpect(status().isOk())
+                .andReturn();
+        JsonNode created = objectMapper.readTree(createRes.getResponse().getContentAsString());
+        long bookingId = created.get("id").asLong();
+        String orderId = created.get("bookingReference").asText();
+        Booking booking = bookingRepository.findById(bookingId).orElseThrow();
+        String exactAmount = booking.getTotalAmount().toPlainString();
+
+        mockMvc.perform(post("/api/bookings/" + bookingId + "/cancel")
+                        .header("Authorization", "Bearer " + buyerToken))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("CANCELLED"));
+
+        String validSig = sha512Hex(orderId + "200" + exactAmount + TEST_MIDTRANS_SERVER_KEY);
+        mockMvc.perform(post("/api/payments/notification")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of(
+                                "order_id", orderId,
+                                "status_code", "200",
+                                "gross_amount", exactAmount,
+                                "signature_key", validSig,
+                                "transaction_status", "settlement",
+                                "payment_type", "qris"
+                        ))))
+                .andExpect(status().isOk());
+
+        assertThat(bookingRepository.findById(bookingId).orElseThrow().getStatus())
+                .isEqualTo(Booking.BookingStatus.CANCELLED);
+
+        // 4. COMPLETED booking cannot be cancelled
+        booking.setStatus(Booking.BookingStatus.COMPLETED);
+        bookingRepository.save(booking);
+        mockMvc.perform(post("/api/bookings/" + bookingId + "/cancel")
+                        .header("Authorization", "Bearer " + buyerToken))
+                .andExpect(status().isBadRequest());
+        assertThat(bookingRepository.findById(bookingId).orElseThrow().getStatus())
+                .isEqualTo(Booking.BookingStatus.COMPLETED);
+    }
+
     private User registerAndFetchUser(String prefix, String password) throws Exception {
         String suffix = UUID.randomUUID().toString().substring(0, 6);
         String username = prefix + "_" + suffix;

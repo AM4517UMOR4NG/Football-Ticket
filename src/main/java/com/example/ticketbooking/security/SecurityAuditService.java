@@ -65,12 +65,13 @@ public class SecurityAuditService {
     }
 
     private void trackFailedAttempt(String ipAddress) {
+        LocalDateTime now = LocalDateTime.now();
         failedLoginAttempts.compute(ipAddress, (key, existing) -> {
-            if (existing == null) {
-                return new FailedLoginAttempt(LocalDateTime.now(), 1);
+            if (existing == null || existing.getLastAttemptTime().isBefore(now.minusMinutes(15))) {
+                return new FailedLoginAttempt(now, 1);
             } else {
                 existing.incrementAttempts();
-                existing.setLastAttemptTime(LocalDateTime.now());
+                existing.setLastAttemptTime(now);
                 return existing;
             }
         });

@@ -23,8 +23,18 @@ document.addEventListener('DOMContentLoaded', function () {
         addInteractiveFeatures();
     }
 
+    function escapeHtml(text) {
+        const div = document.createElement('div');
+        div.textContent = text == null ? '' : String(text);
+        return div.innerHTML;
+    }
+
     function checkAuthStatus() {
-        const token = getStoredData('authToken');
+        if (window.FootballTixLayout) {
+            window.FootballTixLayout.renderNavbar();
+            return;
+        }
+        const token = getStoredData('accessToken') || getStoredData('jwtToken');
         const userData = getStoredData('userData');
         if (token && userData) {
             handleLoggedInState();
@@ -37,8 +47,14 @@ document.addEventListener('DOMContentLoaded', function () {
         signInLinks.forEach(link => {
             link.style.display = 'none';
         });
-        const user = getStoredData('userData') ? JSON.parse(getStoredData('userData')) : {};
-        const isAdmin = user.role === 'ADMIN';
+        let user = {};
+        try {
+            user = getStoredData('userData') ? JSON.parse(getStoredData('userData')) : {};
+        } catch {
+            user = {};
+        }
+        const isAdmin = (user.role || getStoredData('userRole') || '').toUpperCase() === 'ADMIN';
+        const displayName = user.name || user.firstName || user.username || getStoredData('username') || 'User';
 
         // Show profile links for all logged-in users
         if (profileLink) profileLink.classList.remove('hidden');
@@ -56,14 +72,14 @@ document.addEventListener('DOMContentLoaded', function () {
             <div class="flex items-center space-x-4 bg-blue-600/20 backdrop-blur-sm rounded-lg px-6 py-3 border border-blue-400/30">
                 <div class="flex items-center space-x-3">
                     <div class="w-10 h-10 bg-gradient-to-r from-blue-500 to-emerald-600 rounded-full flex items-center justify-center ring-2 ring-white/50">
-                        <span class="text-white text-sm font-bold">${(user.name || 'U').charAt(0).toUpperCase()}</span>
+                        <span class="text-white text-sm font-bold">${escapeHtml(displayName.charAt(0).toUpperCase())}</span>
                     </div>
                     <div>
-                        <div class="text-white font-medium">Welcome back, ${user.name || 'User'}!</div>
+                        <div class="text-white font-medium">Welcome back, ${escapeHtml(displayName)}!</div>
                         <div class="text-blue-200 text-sm">Ready for the next match?</div>
                     </div>
                 </div>
-                <button id="logout-btn" class="bg-red-600 hover:bg-red-700 text-white px-4 py-2 rounded-lg text-sm font-medium transition-all duration-200 transform hover:scale-105 hover:shadow-lg">
+                <button class="refund-logout-btn bg-red-600 hover:bg-red-700 text-white px-4 py-2 rounded-lg text-sm font-medium transition-all duration-200 transform hover:scale-105 hover:shadow-lg">
                     Sign Out
                 </button>
             </div>
@@ -71,7 +87,7 @@ document.addEventListener('DOMContentLoaded', function () {
         if (authStatus) authStatus.innerHTML = authHTML;
         if (authStatusMobile) authStatusMobile.innerHTML = authHTML;
 
-        const logoutButtons = document.querySelectorAll('#logout-btn');
+        const logoutButtons = document.querySelectorAll('.refund-logout-btn');
         logoutButtons.forEach(btn => {
             btn.addEventListener('click', handleLogout);
         });
@@ -88,10 +104,8 @@ document.addEventListener('DOMContentLoaded', function () {
         if (adminProfileLink) adminProfileLink.classList.add('hidden');
         if (adminProfileMobileLink) adminProfileMobileLink.classList.add('hidden');
 
-        const authHTML = `
-        `;
-        if (authStatus) authStatus.innerHTML = authHTML;
-        if (authStatusMobile) authStatusMobile.innerHTML = authHTML;
+        if (authStatus) authStatus.innerHTML = '';
+        if (authStatusMobile) authStatusMobile.innerHTML = '';
     }
 
     function setupEventListeners() {
@@ -102,9 +116,12 @@ document.addEventListener('DOMContentLoaded', function () {
     }
 
     function handleLogout() {
-        removeStoredData('authToken');
-        removeStoredData('userData');
-        removeStoredData('userProfile');
+        if (window.FootballTixLayout) {
+            window.FootballTixLayout.logout();
+            return;
+        }
+        ['accessToken', 'jwtToken', 'authToken', 'userId', 'username', 'userRole', 'userData', 'userProfile', 'loginTime', 'sessionExpiry']
+            .forEach(removeStoredData);
         handleLoggedOutState();
         window.location.href = 'index.html';
     }
@@ -127,7 +144,7 @@ document.addEventListener('DOMContentLoaded', function () {
     function setupContactButtons() {
         const contactButtons = document.querySelectorAll('.bg-white.text-blue-600, .bg-blue-700.text-white');
         contactButtons.forEach(button => {
-            button.addEventListener('click', function (e) {
+            button.addEventListener('click', function () {
                 const buttonText = this.textContent.trim();
                 trackEvent('contact_button_clicked', { button: buttonText });
             });
@@ -144,7 +161,7 @@ document.addEventListener('DOMContentLoaded', function () {
                 this.style.transform = 'translateX(0)';
             });
             section.addEventListener('click', function () {
-                const sectionType = this.querySelector('h3').textContent;
+                const sectionType = this.querySelector('h3')?.textContent?.trim() || 'Policy Section';
                 trackEvent('policy_section_clicked', { section: sectionType });
             });
         });
@@ -184,9 +201,9 @@ document.addEventListener('DOMContentLoaded', function () {
         window.addEventListener('scroll', function () {
             const scrollTop = window.pageYOffset;
             const docHeight = document.body.offsetHeight - window.innerHeight;
-            const scrollPercent = (scrollTop / docHeight) * 100;
+            const scrollPercent = docHeight > 0 ? Math.min(100, Math.max(0, (scrollTop / docHeight) * 100)) : 0;
             progressIndicator.style.width = scrollPercent + '%';
-        });
+        }, { passive: true });
     }
 
     function enhanceAccessibility() {
@@ -258,12 +275,20 @@ document.addEventListener('DOMContentLoaded', function () {
         if (searchInput) {
             searchInput.addEventListener('input', function () {
                 const searchTerm = this.value.toLowerCase();
-                const faqItems = document.querySelectorAll('.border.border-gray-200.rounded-lg');
+                const faqItems = document.querySelectorAll('.border.border-gray-200.rounded-lg, details');
                 faqItems.forEach(item => {
-                    const question = item.querySelector('.faq-question span').textContent.toLowerCase();
-                    const answer = item.querySelector('.faq-answer p').textContent.toLowerCase();
-                    if (question.includes(searchTerm) || answer.includes(searchTerm)) {
-                        item.style.display = 'block';
+                    const question = (
+                        item.querySelector('.faq-question span')?.textContent ||
+                        item.querySelector('summary')?.textContent ||
+                        ''
+                    ).toLowerCase();
+                    const answer = (
+                        item.querySelector('.faq-answer p')?.textContent ||
+                        item.textContent ||
+                        ''
+                    ).toLowerCase();
+                    if (!searchTerm || question.includes(searchTerm) || answer.includes(searchTerm)) {
+                        item.style.display = '';
                         item.style.opacity = '1';
                     } else {
                         item.style.opacity = '0.5';
@@ -294,15 +319,16 @@ document.addEventListener('DOMContentLoaded', function () {
         toast.innerHTML = `
             <div class="flex items-center">
                 <i class="fas fa-${type === 'success' ? 'check' : type === 'error' ? 'times' : 'info'}-circle mr-2"></i>
-                <span>${message}</span>
+                <span></span>
             </div>
         `;
+        toast.querySelector('span').textContent = message;
         document.body.appendChild(toast);
         setTimeout(() => {
             toast.style.transform = 'translateX(0)';
         }, 100);
         setTimeout(() => {
-            toast.style.transform = 'translateX(full)';
+            toast.style.transform = 'translateX(100%)';
             setTimeout(() => toast.remove(), 300);
         }, 3000);
     }
@@ -356,9 +382,9 @@ document.addEventListener('DOMContentLoaded', function () {
 
     function handleErrors() {
         window.addEventListener('error', function (e) {
-            console.error('JavaScript error:', e.error);
+            console.error('JavaScript error:', e.error || e.message);
             trackEvent('javascript_error', {
-                message: e.error.message,
+                message: e.error?.message || e.message || 'Unknown error',
                 filename: e.filename,
                 lineno: e.lineno
             });
@@ -399,11 +425,7 @@ document.addEventListener('DOMContentLoaded', function () {
     }
 
     document.addEventListener('keydown', function (e) {
-        if ((e.ctrlKey || e.metaKey) && e.key === 'p') {
-            e.preventDefault();
-            window.print();
-        }
-        if ((e.ctrlKey || e.metaKey) && e.key === 'f') {
+        if ((e.ctrlKey || e.metaKey) && e.key === 'k') {
             e.preventDefault();
             const searchInput = document.getElementById('faq-search');
             if (searchInput) {
@@ -419,8 +441,10 @@ document.addEventListener('DOMContentLoaded', function () {
 
     document.querySelectorAll('a[href^="#"]').forEach(anchor => {
         anchor.addEventListener('click', function (e) {
+            const href = this.getAttribute('href');
+            if (!href || href === '#') return;
             e.preventDefault();
-            const target = document.querySelector(this.getAttribute('href'));
+            const target = document.querySelector(href);
             if (target) {
                 target.scrollIntoView({
                     behavior: 'smooth',

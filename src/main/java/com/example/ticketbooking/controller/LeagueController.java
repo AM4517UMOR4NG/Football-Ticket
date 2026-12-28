@@ -1,6 +1,7 @@
 package com.example.ticketbooking.controller;
 
 import com.example.ticketbooking.dto.LeagueDTO;
+import com.example.ticketbooking.exception.ResourceNotFoundException;
 import com.example.ticketbooking.service.LeagueService;
 import lombok.RequiredArgsConstructor;
 import org.slf4j.Logger;
@@ -49,8 +50,8 @@ public class LeagueController {
         try {
             LeagueDTO league = leagueService.getLeagueById(id);
             return ResponseEntity.ok(league);
-        } catch (RuntimeException e) {
-            logger.error("League not found with id {}: {}", id, e.getMessage());
+        } catch (ResourceNotFoundException e) {
+            logger.warn("League not found with id {}: {}", id, e.getMessage());
             return ResponseEntity.notFound().build();
         } catch (Exception e) {
             logger.error("Error fetching league with id {}: {}", id, e.getMessage());
@@ -63,8 +64,8 @@ public class LeagueController {
         try {
             LeagueDTO league = leagueService.getLeagueByName(name);
             return ResponseEntity.ok(league);
-        } catch (RuntimeException e) {
-            logger.error("League not found with name {}: {}", name, e.getMessage());
+        } catch (ResourceNotFoundException e) {
+            logger.warn("League not found with name {}: {}", name, e.getMessage());
             return ResponseEntity.notFound().build();
         } catch (Exception e) {
             logger.error("Error fetching league with name {}: {}", name, e.getMessage());
@@ -127,28 +128,32 @@ public class LeagueController {
 
     @PostMapping
     @PreAuthorize("hasRole('ADMIN')")
-    public ResponseEntity<LeagueDTO> createLeague(@RequestBody LeagueDTO leagueDTO) {
+    public ResponseEntity<?> createLeague(@RequestBody LeagueDTO leagueDTO) {
         try {
             LeagueDTO createdLeague = leagueService.createLeague(leagueDTO);
             return ResponseEntity.ok(createdLeague);
+        } catch (IllegalArgumentException e) {
+            return ResponseEntity.badRequest().body(Map.of("error", e.getMessage()));
         } catch (Exception e) {
             logger.error("Error creating league: {}", e.getMessage());
-            return ResponseEntity.internalServerError().build();
+            return ResponseEntity.internalServerError().body(Map.of("error", "Failed to create league"));
         }
     }
 
     @PutMapping("/{id}")
     @PreAuthorize("hasRole('ADMIN')")
-    public ResponseEntity<LeagueDTO> updateLeague(@PathVariable Long id, @RequestBody LeagueDTO leagueDTO) {
+    public ResponseEntity<?> updateLeague(@PathVariable Long id, @RequestBody LeagueDTO leagueDTO) {
         try {
             LeagueDTO updatedLeague = leagueService.updateLeague(id, leagueDTO);
             return ResponseEntity.ok(updatedLeague);
-        } catch (RuntimeException e) {
-            logger.error("League not found with id {}: {}", id, e.getMessage());
+        } catch (ResourceNotFoundException e) {
+            logger.warn("League not found with id {}: {}", id, e.getMessage());
             return ResponseEntity.notFound().build();
+        } catch (IllegalArgumentException e) {
+            return ResponseEntity.badRequest().body(Map.of("error", e.getMessage()));
         } catch (Exception e) {
             logger.error("Error updating league with id {}: {}", id, e.getMessage());
-            return ResponseEntity.internalServerError().build();
+            return ResponseEntity.internalServerError().body(Map.of("error", "Failed to update league"));
         }
     }
 
@@ -158,8 +163,8 @@ public class LeagueController {
         try {
             leagueService.deleteLeague(id);
             return ResponseEntity.noContent().build();
-        } catch (RuntimeException e) {
-            logger.error("League not found with id {}: {}", id, e.getMessage());
+        } catch (ResourceNotFoundException e) {
+            logger.warn("League not found with id {}: {}", id, e.getMessage());
             return ResponseEntity.notFound().build();
         } catch (Exception e) {
             logger.error("Error deleting league with id {}: {}", id, e.getMessage());

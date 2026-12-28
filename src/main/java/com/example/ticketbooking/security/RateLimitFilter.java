@@ -11,7 +11,9 @@ import org.springframework.stereotype.Component;
 import org.springframework.web.filter.OncePerRequestFilter;
 
 import java.io.IOException;
-import java.time.LocalDateTime;
+import java.time.Instant;
+import java.util.ArrayDeque;
+import java.util.Deque;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 
@@ -60,19 +62,19 @@ public class RateLimitFilter extends OncePerRequestFilter {
     }
 
     private boolean isAuthenticationEndpoint(String path) {
-        return path.startsWith("/api/auth/login") ||
-                path.startsWith("/api/auth/register") ||
-                path.startsWith("/api/auth/google");
+        return "/api/auth/login".equals(path) ||
+                "/api/auth/register".equals(path) ||
+                "/api/auth/google".equals(path);
     }
 
     private boolean isRateLimitExceeded(String clientIp) {
-        LocalDateTime now = LocalDateTime.now();
+        Instant now = Instant.now();
         RequestCount count = requestCounts.computeIfAbsent(clientIp, k -> new RequestCount());
 
         synchronized (count) {
             count.cleanOldEntries(now);
 
-            if (count.getMinuteCount() >= maxRequestsPerMinute ||
+            if (count.getMinuteCount(now) >= maxRequestsPerMinute ||
                     count.getHourCount() >= maxRequestsPerHour) {
                 return true;
             }
@@ -99,31 +101,32 @@ public class RateLimitFilter extends OncePerRequestFilter {
     }
 
     private static class RequestCount {
-        private final Map<LocalDateTime, Integer> minuteRequests = new ConcurrentHashMap<>();
-        private final Map<LocalDateTime, Integer> hourRequests = new ConcurrentHashMap<>();
+        private final Deque<Instant> timestamps = new ArrayDeque<>();
 
-        public void addRequest(LocalDateTime now) {
-            LocalDateTime minuteKey = now.withSecond(0).withNano(0);
-            LocalDateTime hourKey = now.withMinute(0).withSecond(0).withNano(0);
-
-            minuteRequests.compute(minuteKey, (k, v) -> v == null ? 1 : v + 1);
-            hourRequests.compute(hourKey, (k, v) -> v == null ? 1 : v + 1);
+        public void addRequest(Instant now) {
+            timestamps.addLast(now);
         }
 
-        public void cleanOldEntries(LocalDateTime now) {
-            LocalDateTime oneMinuteAgo = now.minusMinutes(1);
-            LocalDateTime oneHourAgo = now.minusHours(1);
-
-            minuteRequests.entrySet().removeIf(entry -> entry.getKey().isBefore(oneMinuteAgo));
-            hourRequests.entrySet().removeIf(entry -> entry.getKey().isBefore(oneHourAgo));
+        public void cleanOldEntries(Instant now) {
+            Instant oneHourAgo = now.minusSeconds(3600);
+            while (!timestamps.isEmpty() && timestamps.peekFirst().isBefore(oneHourAgo)) {
+                timestamps.removeFirst();
+            }
         }
 
-        public int getMinuteCount() {
-            return minuteRequests.values().stream().mapToInt(Integer::intValue).sum();
+        public int getMinuteCount(Instant now) {
+            Instant oneMinuteAgo = now.minusSeconds(60);
+            int count = 0;
+            for (Instant ts : timestamps) {
+                if (!ts.isBefore(oneMinuteAgo)) {
+                    count++;
+                }
+            }
+            return count;
         }
 
         public int getHourCount() {
-            return hourRequests.values().stream().mapToInt(Integer::intValue).sum();
+            return timestamps.size();
         }
     }
 }

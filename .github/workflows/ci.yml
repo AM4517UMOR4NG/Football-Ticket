@@ -1,0 +1,65 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  backend-tests:
+    name: Backend Build & Tests (JDK 17)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+          cache: maven
+
+      - name: Make Maven Wrapper executable
+        run: chmod +x mvnw
+
+      - name: Run unit and integration tests
+        run: ./mvnw -B test
+
+      - name: Verify Spring Boot JAR packaging
+        run: ./mvnw -B package -DskipTests
+
+  frontend-checks:
+    name: Frontend JS Syntax Validation
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Check all static JavaScript files
+        run: |
+          shopt -s nullglob
+          files=(src/main/resources/static/js/*.js)
+          if [ ${#files[@]} -eq 0 ]; then
+            echo "No frontend JavaScript files found"
+            exit 1
+          fi
+          for file in "${files[@]}"; do
+            echo "Checking $file"
+            node --check "$file"
+          done
+          echo "All ${#files[@]} JavaScript files passed syntax validation."

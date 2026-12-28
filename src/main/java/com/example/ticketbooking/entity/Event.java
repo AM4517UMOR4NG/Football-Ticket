@@ -3,7 +3,9 @@ package com.example.ticketbooking.entity;
 import jakarta.persistence.*;
 import lombok.AllArgsConstructor;
 import lombok.Data;
+import lombok.EqualsAndHashCode;
 import lombok.NoArgsConstructor;
+import lombok.ToString;
 import java.time.LocalDateTime;
 import java.math.BigDecimal;
 import java.util.List;
@@ -13,6 +15,8 @@ import java.util.List;
 @Data
 @NoArgsConstructor
 @AllArgsConstructor
+@ToString(exclude = { "league", "bookings" })
+@EqualsAndHashCode(exclude = { "league", "bookings" })
 public class Event {
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)

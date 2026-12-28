@@ -9,61 +9,22 @@ class WishlistManager {
         this.updateNavigation();
         this.loadWishlist();
         this.setupEventListeners();
-        this.checkAuthentication();
+    }
+
+    escapeHtml(str) {
+        if (str == null) return '';
+        return String(str)
+            .replace(/&/g, '&amp;')
+            .replace(/</g, '&lt;')
+            .replace(/>/g, '&gt;')
+            .replace(/"/g, '&quot;')
+            .replace(/'/g, '&#39;');
     }
 
     /* --------------------- Navigation & Auth --------------------- */
     updateNavigation() {
-        const token = localStorage.getItem('accessToken');
-        const userRole = localStorage.getItem('userRole');
-        const username = localStorage.getItem('username');
-
-        const signInBtn = document.getElementById('login-link');
-
-        if (token && username) {
-            // Remove existing sign in button
-            if (signInBtn && signInBtn.parentElement) {
-                signInBtn.parentElement.remove();
-            }
-
-            const userMenu = document.createElement('div');
-            userMenu.className = 'flex items-center space-x-4';
-            userMenu.innerHTML = `
-           <div class="relative">
-        <button id="user-menu-btn" class="flex items-center space-x-2 text-black hover:text-blue-700">
-            <span class="text-sm font-medium">${username}</span>
-            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"></path>
-            </svg>
-        </button>
-        <div id="user-dropdown" class="hidden absolute left-0 mt-2 w-48 bg-white rounded-md shadow-lg py-1 z-50">
-            ${userRole === 'ADMIN' ? '<a href="admin-dashboard.html" class="block px-4 py-2 text-sm text-gray-700 hover:bg-gray-100">Admin Dashboard</a>' : ''}
-            ${userRole === 'CASHIER' ? '<a href="cashier-dashboard.html" class="block px-4 py-2 text-sm text-gray-700 hover:bg-gray-100">Cashier Dashboard</a>' : ''}
-            <a href="profile.html" class="block px-4 py-2 text-sm text-gray-700 hover:bg-gray-100">Profile</a>
-            <a href="#" onclick="handleLogout()" class="block px-4 py-2 text-sm text-red-600 hover:bg-gray-100">Logout</a>
-        </div>
-    </div>
-`;
-            const signInContainer = document.querySelector('.flex.items-center');
-            if (signInContainer) {
-                signInContainer.innerHTML = '';
-                signInContainer.appendChild(userMenu);
-            }
-
-            const userMenuBtn = document.getElementById('user-menu-btn');
-            const userDropdown = document.getElementById('user-dropdown');
-
-            if (userMenuBtn && userDropdown) {
-                userMenuBtn.addEventListener('click', () => {
-                    userDropdown.classList.toggle('hidden');
-                });
-
-                document.addEventListener('click', (e) => {
-                    if (!userMenuBtn.contains(e.target) && !userDropdown.contains(e.target)) {
-                        userDropdown.classList.add('hidden');
-                    }
-                });
-            }
+        if (window.FootballTixLayout) {
+            window.FootballTixLayout.renderNavbar();
         }
     }
 
@@ -78,26 +39,18 @@ class WishlistManager {
             this.loadWishlist();
         });
 
-        // Mobile menu toggle
-        const mobileMenuToggle = document.getElementById('mobile-menu-toggle');
-        const mobileMenu = document.getElementById('mobile-menu');
+        // Mobile menu toggle (when layout.js is not present)
+        if (!window.FootballTixLayout) {
+            const mobileMenuToggle = document.getElementById('mobile-menu-toggle');
+            const mobileMenu = document.getElementById('mobile-menu');
 
-        if (mobileMenuToggle && mobileMenu) {
-            mobileMenuToggle.addEventListener('click', () => {
-                const isExpanded = mobileMenuToggle.getAttribute('aria-expanded') === 'true';
-                mobileMenuToggle.setAttribute('aria-expanded', !isExpanded);
-                mobileMenu.classList.toggle('hidden');
-
-                // Toggle icons
-                const openIcon = mobileMenuToggle.querySelector('.block');
-                const closeIcon = mobileMenuToggle.querySelector('.hidden');
-                if (openIcon && closeIcon) {
-                    openIcon.classList.toggle('block');
-                    openIcon.classList.toggle('hidden');
-                    closeIcon.classList.toggle('block');
-                    closeIcon.classList.toggle('hidden');
-                }
-            });
+            if (mobileMenuToggle && mobileMenu) {
+                mobileMenuToggle.addEventListener('click', () => {
+                    const isExpanded = mobileMenuToggle.getAttribute('aria-expanded') === 'true';
+                    mobileMenuToggle.setAttribute('aria-expanded', !isExpanded);
+                    mobileMenu.classList.toggle('hidden');
+                });
+            }
         }
     }
 
@@ -138,7 +91,7 @@ class WishlistManager {
             }
 
             const wishlistData = await response.json();
-            this.wishlistItems = wishlistData;
+            this.wishlistItems = Array.isArray(wishlistData) ? wishlistData : [];
             this.renderWishlist();
             this.updateWishlistCount();
 
@@ -155,13 +108,14 @@ class WishlistManager {
         const errorState = document.getElementById('error-state');
 
         // Hide all states
-        [container, emptyState, loadingState, errorState].forEach(el => el.classList.add('hidden'));
+        [container, emptyState, loadingState, errorState].forEach(el => el?.classList.add('hidden'));
 
         if (this.wishlistItems.length === 0) {
-            emptyState.classList.remove('hidden');
+            emptyState?.classList.remove('hidden');
             return;
         }
 
+        if (!container) return;
         container.innerHTML = '';
         container.classList.remove('hidden');
 
@@ -173,31 +127,37 @@ class WishlistManager {
 
     createWishlistItem(item) {
         const div = document.createElement('div');
+        const safeEventId = Number(item.eventId);
+        const safeTitle = this.escapeHtml(item.eventTitle || 'Match');
+        const safeVenue = this.escapeHtml(item.eventVenue || 'TBD');
+        const safeImg = this.escapeHtml(
+            item.eventImageUrl || 'https://images.unsplash.com/photo-1574629810360-7efbbe195018?ixlib=rb-4.0.3&auto=format&fit=crop&w=800&q=80'
+        );
         div.className = 'wishlist-item bg-white rounded-lg shadow-md overflow-hidden';
         div.innerHTML = `
             <div class="md:flex">
                 <div class="md:w-1/3">
                     <div class="h-48 md:h-full">
-                        <img src="${item.eventImageUrl || 'https://images.unsplash.com/photo-1574629810360-7efbbe195018?ixlib=rb-4.0.3&auto=format&fit=crop&w=800&q=80'}" 
-                             alt="${item.eventTitle}" 
+                        <img src="${safeImg}" 
+                             alt="${safeTitle}" 
                              class="wishlist-item-image w-full h-full object-cover">
                     </div>
                 </div>
                 <div class="md:w-2/3 p-6">
                     <div class="flex justify-between items-start mb-4">
                         <div>
-                            <h3 class="text-xl font-bold text-gray-900 mb-2">${item.eventTitle}</h3>
+                            <h3 class="text-xl font-bold text-gray-900 mb-2">${safeTitle}</h3>
                             <div class="event-date mb-2">
                                 <i class="far fa-calendar mr-2"></i>
-                                ${this.formatDate(item.eventDate)}
+                                ${this.escapeHtml(this.formatDate(item.eventDate))}
                             </div>
                             <div class="venue-info">
                                 <i class="fas fa-map-marker-alt mr-2"></i>
-                                ${item.eventVenue}
+                                ${safeVenue}
                             </div>
                         </div>
                         <div class="wishlist-actions">
-                            <button onclick="wishlistManager.removeFromWishlist(${item.eventId})" 
+                            <button onclick="wishlistManager.removeFromWishlist(${safeEventId})" 
                                     class="remove-btn">
                                 <i class="fas fa-trash mr-2"></i>Remove
                             </button>
@@ -210,7 +170,7 @@ class WishlistManager {
                             <span class="notification-label">Notify on price drop</span>
                             <label class="notification-toggle">
                                 <input type="checkbox" ${item.notifyOnPriceDrop ? 'checked' : ''} 
-                                       onchange="wishlistManager.updateNotificationSettings(${item.eventId}, 'notifyOnPriceDrop', this.checked)">
+                                       onchange="wishlistManager.updateNotificationSettings(${safeEventId}, 'notifyOnPriceDrop', this.checked, this)">
                                 <span class="notification-slider"></span>
                             </label>
                         </div>
@@ -218,7 +178,7 @@ class WishlistManager {
                             <span class="notification-label">Notify before event</span>
                             <label class="notification-toggle">
                                 <input type="checkbox" ${item.notifyBeforeEvent ? 'checked' : ''} 
-                                       onchange="wishlistManager.updateNotificationSettings(${item.eventId}, 'notifyBeforeEvent', this.checked)">
+                                       onchange="wishlistManager.updateNotificationSettings(${safeEventId}, 'notifyBeforeEvent', this.checked, this)">
                                 <span class="notification-slider"></span>
                             </label>
                         </div>
@@ -226,9 +186,9 @@ class WishlistManager {
                     
                     <div class="flex justify-between items-center mt-4">
                         <div class="text-sm text-gray-500">
-                            Added on ${this.formatDate(item.addedDate)}
+                            Added on ${this.escapeHtml(this.formatDate(item.addedDate))}
                         </div>
-                        <a href="book-tickets.html?eventId=${item.eventId}" class="book-btn">
+                        <a href="book-tickets.html?eventId=${safeEventId}" class="book-btn">
                             <i class="fas fa-ticket-alt mr-2"></i>Book Tickets
                         </a>
                     </div>
@@ -254,7 +214,7 @@ class WishlistManager {
             });
 
             if (response.status === 401) {
-                this.showError('Please log in to manage your wishlist');
+                this.showToast('Please log in to manage your wishlist', 'error');
                 localStorage.removeItem('accessToken');
                 window.location.href = 'login.html';
                 return;
@@ -273,16 +233,14 @@ class WishlistManager {
 
         } catch (error) {
             console.error('Error removing from wishlist:', error);
-            this.showError('Failed to remove event from wishlist');
+            this.showToast('Failed to remove event from wishlist', 'error');
         }
     }
 
-    async updateNotificationSettings(eventId, setting, value) {
+    async updateNotificationSettings(eventId, setting, value, checkboxEl) {
         try {
             const token = localStorage.getItem('accessToken');
-            // Cari item wishlist yang sedang diubah
             const item = this.wishlistItems.find(item => item.eventId === eventId);
-            // Siapkan payload lengkap
             const requestData = {
                 eventId: eventId,
                 notifyOnPriceDrop: setting === 'notifyOnPriceDrop' ? value : (item?.notifyOnPriceDrop ?? false),
@@ -299,7 +257,7 @@ class WishlistManager {
             });
 
             if (response.status === 401) {
-                this.showError('Please log in to update settings');
+                this.showToast('Please log in to update settings', 'error');
                 localStorage.removeItem('accessToken');
                 window.location.href = 'login.html';
                 return;
@@ -309,7 +267,6 @@ class WishlistManager {
                 throw new Error('Failed to update notification settings');
             }
 
-            // Update local data
             if (item) {
                 item.notifyOnPriceDrop = requestData.notifyOnPriceDrop;
                 item.notifyBeforeEvent = requestData.notifyBeforeEvent;
@@ -319,7 +276,10 @@ class WishlistManager {
 
         } catch (error) {
             console.error('Error updating notification settings:', error);
-            this.showError('Failed to update notification settings');
+            if (checkboxEl) {
+                checkboxEl.checked = !value;
+            }
+            this.showToast('Failed to update notification settings', 'error');
         }
     }
 
@@ -332,7 +292,9 @@ class WishlistManager {
     }
 
     formatDate(dateString) {
+        if (!dateString) return 'TBD';
         const date = new Date(dateString);
+        if (isNaN(date.getTime())) return 'TBD';
         return date.toLocaleDateString('en-US', {
             year: 'numeric',
             month: 'long',
@@ -343,42 +305,41 @@ class WishlistManager {
     }
 
     showLoading() {
-        document.getElementById('loading-state').classList.remove('hidden');
-        document.getElementById('wishlist-container').classList.add('hidden');
-        document.getElementById('empty-state').classList.add('hidden');
-        document.getElementById('error-state').classList.add('hidden');
+        document.getElementById('loading-state')?.classList.remove('hidden');
+        document.getElementById('wishlist-container')?.classList.add('hidden');
+        document.getElementById('empty-state')?.classList.add('hidden');
+        document.getElementById('error-state')?.classList.add('hidden');
     }
 
     showError(message) {
-        document.getElementById('error-state').classList.remove('hidden');
-        document.getElementById('loading-state').classList.add('hidden');
-        document.getElementById('wishlist-container').classList.add('hidden');
-        document.getElementById('empty-state').classList.add('hidden');
+        document.getElementById('error-state')?.classList.remove('hidden');
+        document.getElementById('loading-state')?.classList.add('hidden');
+        document.getElementById('wishlist-container')?.classList.add('hidden');
+        document.getElementById('empty-state')?.classList.add('hidden');
 
-        // Update error message if there's a specific element for it
         const errorMessage = document.querySelector('#error-state p');
         if (errorMessage) {
             errorMessage.textContent = message;
         }
     }
 
-    showSuccess(message) {
-        // Create a temporary success message
-        const successDiv = document.createElement('div');
-        successDiv.className = 'fixed top-4 right-4 bg-green-500 text-white px-6 py-3 rounded-lg shadow-lg z-50';
-        successDiv.innerHTML = `
+    showToast(message, type = 'success') {
+        const toast = document.createElement('div');
+        const bgClass = type === 'error' ? 'bg-red-600' : 'bg-green-500';
+        const iconClass = type === 'error' ? 'fa-exclamation-circle' : 'fa-check-circle';
+        toast.className = `fixed top-4 right-4 ${bgClass} text-white px-6 py-3 rounded-lg shadow-lg z-50`;
+        toast.innerHTML = `
             <div class="flex items-center">
-                <i class="fas fa-check-circle mr-2"></i>
-                <span>${message}</span>
+                <i class="fas ${iconClass} mr-2"></i>
+                <span>${this.escapeHtml(message)}</span>
             </div>
         `;
+        document.body.appendChild(toast);
+        setTimeout(() => toast.remove(), 3000);
+    }
 
-        document.body.appendChild(successDiv);
-
-        // Remove after 3 seconds
-        setTimeout(() => {
-            successDiv.remove();
-        }, 3000);
+    showSuccess(message) {
+        this.showToast(message, 'success');
     }
 }
 
@@ -388,21 +349,16 @@ let wishlistManager;
 // Initialize when DOM is loaded
 document.addEventListener('DOMContentLoaded', () => {
     wishlistManager = new WishlistManager();
+    window.wishlistManager = wishlistManager;
 });
 
-// Trigger update on window load too
-window.addEventListener('load', () => {
-    try { wishlistManager?.updateNavigation?.(); } catch (e) { }
-});
-
-// Global functions for inline event handlers
-window.wishlistManager = wishlistManager;
-
-// Logout function - consistent with events.js
+// Logout function - consistent with layout.js
 function handleLogout() {
-    localStorage.removeItem('accessToken');
-    localStorage.removeItem('userId');
-    localStorage.removeItem('username');
-    localStorage.removeItem('userRole');
+    if (window.FootballTixLayout) {
+        window.FootballTixLayout.logout();
+        return;
+    }
+    ['accessToken', 'userId', 'userData', 'userRole', 'username', 'loginTime', 'sessionExpiry']
+        .forEach(k => localStorage.removeItem(k));
     window.location.href = 'index.html';
 }

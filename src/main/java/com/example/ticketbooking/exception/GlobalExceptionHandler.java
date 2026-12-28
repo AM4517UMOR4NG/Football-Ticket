@@ -51,8 +51,8 @@ public class GlobalExceptionHandler {
                 .body(buildBody(HttpStatus.FORBIDDEN, "You do not have permission to perform this action", req, "Forbidden"));
     }
 
-    @ExceptionHandler({ NoSuchElementException.class })
-    public ResponseEntity<Map<String, Object>> handleNotFound(NoSuchElementException ex, HttpServletRequest req) {
+    @ExceptionHandler({ NoSuchElementException.class, ResourceNotFoundException.class })
+    public ResponseEntity<Map<String, Object>> handleNotFound(RuntimeException ex, HttpServletRequest req) {
         return ResponseEntity.status(HttpStatus.NOT_FOUND)
                 .body(buildBody(HttpStatus.NOT_FOUND, ex.getMessage(), req, "Not Found"));
     }

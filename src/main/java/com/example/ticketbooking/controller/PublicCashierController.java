@@ -5,6 +5,7 @@ import com.example.ticketbooking.entity.Booking;
 import com.example.ticketbooking.repository.BookingRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
@@ -21,19 +22,10 @@ public class PublicCashierController {
     private final BookingRepository bookingRepository;
 
     @GetMapping("/bookings")
+    @Transactional(readOnly = true)
     public List<BookingDTO> getAllBookings() {
-        try {
-            System.out.println("PublicCashierController: Getting all bookings");
-            List<Booking> bookings = bookingRepository.findAll();
-            System.out.println("PublicCashierController: Found " + bookings.size() + " bookings");
-            List<BookingDTO> result = bookings.stream().map(this::convertToDto).collect(Collectors.toList());
-            System.out.println("PublicCashierController: Converted to " + result.size() + " DTOs");
-            return result;
-        } catch (Exception ex) {
-            System.err.println("PublicCashierController: Error getting bookings: " + ex.getMessage());
-            ex.printStackTrace();
-            return java.util.Collections.emptyList();
-        }
+        List<Booking> bookings = bookingRepository.findAll();
+        return bookings.stream().map(this::convertToDto).collect(Collectors.toList());
     }
 
     @GetMapping("/test")

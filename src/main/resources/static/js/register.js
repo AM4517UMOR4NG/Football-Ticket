@@ -1,6 +1,6 @@
 // API Configuration
 const apiConfig = {
-    baseUrl: 'http://localhost:8080/api',
+    baseUrl: '/api',
 };
 
 // DOM Elements
@@ -134,7 +134,7 @@ function initializeTermsModal() {
 
     // ESC key to close modal
     document.addEventListener('keydown', (e) => {
-        if (e.key === 'Escape' && !termsModal.classList.contains('hidden')) {
+        if (e.key === 'Escape' && termsModal && !termsModal.classList.contains('hidden')) {
             closeTermsModal();
         }
     });
@@ -197,7 +197,7 @@ function initializeForm() {
             showLoading(true);
 
             try {
-                const response = await axios.post(`${apiConfig.baseUrl}/auth/register`, {
+                await axios.post(`${apiConfig.baseUrl}/auth/register`, {
                     username,
                     email,
                     fullName,
@@ -213,7 +213,13 @@ function initializeForm() {
                 }, 1500);
 
             } catch (error) {
-                const errorMessage = error?.response?.data?.message ||
+                const data = error?.response?.data;
+                const fieldErrors = data?.fieldErrors && typeof data.fieldErrors === 'object'
+                    ? Object.values(data.fieldErrors).join('. ')
+                    : '';
+                const errorMessage = fieldErrors ||
+                    data?.message ||
+                    data?.error ||
                     error?.message ||
                     'Registration failed. Please try again.';
                 showAlert(errorMessage, 'error');
@@ -356,18 +362,27 @@ async function handleGoogleCredentialResponse(response) {
             headers: { 'Content-Type': 'application/json' }
         });
 
-        // Store auth data (same as login)
-        if (res.data.accessToken) {
-            localStorage.setItem('accessToken', res.data.accessToken);
+        const data = res.data || {};
+        const resolvedUserId = data.userId ?? data.id;
+        localStorage.removeItem('sessionExpiry');
+        if (data.accessToken) {
+            localStorage.setItem('accessToken', data.accessToken);
         }
-        if (res.data.userId) {
-            localStorage.setItem('userId', res.data.userId);
+        if (resolvedUserId != null) {
+            localStorage.setItem('userId', String(resolvedUserId));
         }
-        if (res.data.role) {
-            localStorage.setItem('userRole', res.data.role);
+        localStorage.setItem('userData', JSON.stringify(data.user || {
+            id: resolvedUserId,
+            username: data.username,
+            email: data.email,
+            fullName: data.fullName,
+            role: data.role
+        }));
+        if (data.role) {
+            localStorage.setItem('userRole', data.role);
         }
-        if (res.data.username) {
-            localStorage.setItem('username', res.data.username);
+        if (data.username) {
+            localStorage.setItem('username', data.username);
         }
         localStorage.setItem('loginTime', new Date().toISOString());
 

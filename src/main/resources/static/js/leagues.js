@@ -1,11 +1,5 @@
 // FootballTix - Leagues Page JavaScript
 
-// Initialize the page
-document.addEventListener('DOMContentLoaded', function () {
-    updateNavigation();
-    initializeLeaguesPage();
-});
-
 /* --------------------- Navigation & Auth --------------------- */
 function updateNavigation() {
     if (window.FootballTixLayout) {
@@ -28,7 +22,6 @@ function handleLogout() {
 class FootballLeaguesManager {
     constructor() {
         this.API_BASE_URL = '/api';
-        this.WS_URL = `ws://${window.location.host}/ws`;
 
         // State management
         this.state = {
@@ -54,12 +47,6 @@ class FootballLeaguesManager {
         this.searchTimeout = null;
         this.statsUpdateInterval = null;
 
-        // WebSocket connection
-        this.ws = null;
-        this.wsReconnectAttempts = 0;
-        this.maxReconnectAttempts = 5;
-        this.reconnectDelay = 1000;
-
         // Performance optimization
         this.intersectionObserver = null;
         this.lazyLoadedImages = new Set();
@@ -75,7 +62,6 @@ class FootballLeaguesManager {
             this.cacheElements();
             this.setupEventListeners();
             this.setupIntersectionObserver();
-            this.initializeWebSocket();
             await this.loadLeagues();
             this.startRealTimeUpdates();
         } catch (error) {
@@ -182,13 +168,11 @@ class FootballLeaguesManager {
 
         window.addEventListener('online', () => {
             console.log('Connection restored');
-            this.initializeWebSocket();
             this.refreshData();
         });
 
         window.addEventListener('offline', () => {
             console.log('Connection lost');
-            this.closeWebSocket();
         });
 
         document.addEventListener('visibilitychange', () => {
@@ -240,34 +224,29 @@ class FootballLeaguesManager {
                 return;
             }
 
-            // Attempt to load from DataInitializer first
-            let leagues = await this.loadFromDataInitializer();
-            if (!leagues || !Array.isArray(leagues) || leagues.length === 0) {
-                // Fallback to API if DataInitializer fails or returns empty
-                const response = await this.apiRequest('/leagues');
-                if (!response.ok) {
-                    throw new Error(`HTTP ${response.status}: ${response.statusText}`);
-                }
-                leagues = await response.json();
+            const response = await this.apiRequest('/leagues');
+            if (!response.ok) {
+                throw new Error(`HTTP ${response.status}: ${response.statusText}`);
+            }
+            let leagues = await response.json();
 
-                // Fetch events for each league from API
-                leagues = await Promise.all(
-                    leagues.map(async league => {
-                        try {
-                            const eventsResponse = await this.apiRequest(`/leagues/${league.id}/events?limit=5`);
-                            if (eventsResponse.ok) {
-                                league.events = await eventsResponse.json();
-                            } else {
-                                league.events = [];
-                            }
-                        } catch (error) {
-                            console.warn(`Failed to fetch events for league ${league.id}:`, error);
+            // Fetch events for each league using the real /api/events/league/{league} endpoint
+            leagues = await Promise.all(
+                leagues.map(async league => {
+                    try {
+                        const eventsResponse = await this.apiRequest(`/events/league/${encodeURIComponent(league.id)}`);
+                        if (eventsResponse.ok) {
+                            league.events = await eventsResponse.json();
+                        } else {
                             league.events = [];
                         }
-                        return league;
-                    })
-                );
-            }
+                    } catch (error) {
+                        console.warn(`Failed to fetch events for league ${league.id}:`, error);
+                        league.events = [];
+                    }
+                    return league;
+                })
+            );
 
             this.validateLeaguesData(leagues);
             this.setCache(cacheKey, leagues);
@@ -279,22 +258,6 @@ class FootballLeaguesManager {
                 error: `Failed to load leagues: ${error.message}`,
                 isLoading: false
             });
-        }
-    }
-
-    async loadFromDataInitializer() {
-        try {
-            // Assume DataInitializer is a global or imported class
-            const initializer = new DataInitializer();
-            const leagues = await initializer.getLeagues();
-            // Ensure each league has an events array if not present
-            return leagues.map(league => ({
-                ...league,
-                events: league.events || []
-            }));
-        } catch (error) {
-            console.warn('DataInitializer failed, falling back to API:', error);
-            return null;
         }
     }
 
@@ -326,7 +289,7 @@ class FootballLeaguesManager {
     async calculateStats(leagues) {
         const totalLeagues = leagues.length;
         const activeLeagues = leagues.filter(l => l.status === 'ACTIVE').length;
-        const totalTeams = leagues.reduce((sum, l) => sum + (parseInt(l.totalTeams) || 0), 0);
+        const totalTeams = leagues.reduce((sum, l) => sum + (parseInt(l.totalTeams, 10) || 0), 0);
         const totalEvents = leagues.reduce((sum, l) => sum + (l.events?.length || 0), 0);
 
         this.setState({
@@ -339,151 +302,19 @@ class FootballLeaguesManager {
         });
     }
 
-    initializeWebSocket() {
-        if (this.ws && this.ws.readyState === WebSocket.OPEN) {
-            return;
-        }
-
-        try {
-            this.ws = new WebSocket(this.WS_URL);
-
-            this.ws.onopen = () => {
-                console.log('WebSocket connected');
-                this.wsReconnectAttempts = 0;
-
-                this.ws.send(JSON.stringify({
-                    type: 'subscribe',
-                    topics: ['leagues', 'events', 'stats']
-                }));
-            };
-
-            this.ws.onmessage = (event) => {
-                try {
-                    const data = JSON.parse(event.data);
-                    this.handleWebSocketMessage(data);
-                } catch (error) {
-                    console.error('Error parsing WebSocket message:', error);
-                }
-            };
-
-            this.ws.onclose = () => {
-                console.log('WebSocket disconnected');
-                this.attemptReconnect();
-            };
-
-            this.ws.onerror = (error) => {
-                console.error('WebSocket error:', error);
-            };
-
-        } catch (error) {
-            console.error('Failed to initialize WebSocket:', error);
-        }
-    }
-
-    handleWebSocketMessage(data) {
-        switch (data.type) {
-            case 'league_update':
-                this.handleLeagueUpdate(data.payload);
-                break;
-            case 'event_count_update':
-                this.handleEventCountUpdate(data.payload);
-                break;
-            case 'stats_update':
-                this.handleStatsUpdate(data.payload);
-                break;
-            case 'league_created':
-            case 'league_deleted':
-                this.refreshData();
-                break;
-            case 'event_update':
-                this.handleEventUpdate(data.payload);
-                break;
-            default:
-                console.log('Unknown WebSocket message type:', data.type);
-        }
-    }
-
-    handleLeagueUpdate(payload) {
-        const updatedLeague = payload.league;
-        const leagues = this.state.leagues.map(league =>
-            league.id === updatedLeague.id ? { ...league, ...updatedLeague } : league
-        );
-
-        this.setState({
-            leagues,
-            filteredLeagues: this.filterLeagues(leagues, this.state.currentFilter)
-        });
-
-        this.calculateStats(leagues);
-    }
-
-    handleEventCountUpdate(payload) {
-        this.setState({
-            stats: {
-                ...this.state.stats,
-                totalEvents: payload.totalEvents
-            }
-        });
-    }
-
-    handleEventUpdate(payload) {
-        const updatedEvent = payload.event;
-        const leagues = this.state.leagues.map(league => {
-            if (league.id === updatedEvent.leagueId) {
-                const events = league.events?.map(e =>
-                    e.id === updatedEvent.id ? { ...e, ...updatedEvent } : e
-                ) || [updatedEvent];
-                return { ...league, events };
-            }
-            return league;
-        });
-
-        this.setState({
-            leagues,
-            filteredLeagues: this.filterLeagues(leagues, this.state.currentFilter)
-        });
-    }
-
-    handleStatsUpdate(payload) {
-        this.setState({
-            stats: {
-                ...this.state.stats,
-                ...payload
-            }
-        });
-    }
-
-    attemptReconnect() {
-        if (this.wsReconnectAttempts < this.maxReconnectAttempts) {
-            this.wsReconnectAttempts++;
-            const delay = this.reconnectDelay * Math.pow(2, this.wsReconnectAttempts - 1);
-
-            console.log(`Attempting WebSocket reconnection ${this.wsReconnectAttempts}/${this.maxReconnectAttempts} in ${delay}ms`);
-
-            setTimeout(() => {
-                this.initializeWebSocket();
-            }, delay);
-        }
-    }
-
-    closeWebSocket() {
-        if (this.ws) {
-            this.ws.close();
-            this.ws = null;
-        }
-    }
-
     startRealTimeUpdates() {
+        this.pauseRealTimeUpdates();
         this.statsUpdateInterval = setInterval(() => {
             if (document.visibilityState === 'visible') {
                 this.refreshStats();
             }
-        }, 30000);
+        }, 60000);
     }
 
     pauseRealTimeUpdates() {
         if (this.statsUpdateInterval) {
             clearInterval(this.statsUpdateInterval);
+            this.statsUpdateInterval = null;
         }
     }
 
@@ -494,10 +325,15 @@ class FootballLeaguesManager {
 
     async refreshStats() {
         try {
-            const response = await this.apiRequest('/stats');
+            const response = await this.apiRequest('/events/stats');
             if (response.ok) {
-                const stats = await response.json();
-                this.setState({ stats });
+                const eventStats = await response.json();
+                this.setState({
+                    stats: {
+                        ...this.state.stats,
+                        totalEvents: Number(eventStats.totalEvents ?? this.state.stats.totalEvents)
+                    }
+                });
             }
         } catch (error) {
             console.warn('Failed to refresh stats:', error);
@@ -683,28 +519,29 @@ class FootballLeaguesManager {
     }
 
     createLeagueCardHTML(league) {
-        const safeName = this.escapeHtml(league.name || 'Unknown League');
+        const rawName = league.name || 'Unknown League';
+        const safeName = this.escapeHtml(rawName);
         const safeCountry = this.escapeHtml(league.country || 'Unknown');
         const safeDescription = this.escapeHtml(league.description || 'No description available');
-        const totalTeams = parseInt(league.totalTeams) || 1;
-        const foundedYear = parseInt(league.foundedYear) || 'N/A';
+        const totalTeams = parseInt(league.totalTeams, 10) || 0;
+        const foundedYear = parseInt(league.foundedYear, 10) || 'N/A';
         const seasonStart = this.escapeHtml(league.seasonStart || 'TBD');
         const seasonEnd = this.escapeHtml(league.seasonEnd || 'TBD');
         const status = league.status === 'ACTIVE' ? 'ACTIVE' : 'INACTIVE';
         const eventCount = league.events?.length || 0;
 
-        const logoUrl = league.logoUrl || this.generateLogoSvg(safeName);
-        const bannerUrl = league.bannerUrl || this.generateBannerSvg(safeName);
+        const logoUrl = league.logoUrl || this.generateLogoSvg(rawName);
+        const bannerUrl = league.bannerUrl || this.generateBannerSvg(rawName);
 
         return `
             <div class="relative">
                 <div class="league-banner h-56 bg-gradient-to-br from-blue-600 to-emerald-800 overflow-hidden">
-                    <img src="${bannerUrl}" alt="${safeName} banner" class="w-full h-full object-cover opacity-60 transition-transform duration-500 hover:scale-105" />
+                    <img src="${bannerUrl}" alt="${safeName} banner" data-league-name="${safeName}" onerror="this.onerror=null;this.src=leaguesManager.generateBannerSvg(this.dataset.leagueName || 'League')" class="w-full h-full object-cover opacity-60 transition-transform duration-500 hover:scale-105" />
                     <div class="absolute inset-0 bg-gradient-to-b from-transparent to-black/70"></div>
                     <div class="absolute bottom-4 left-4 right-4">
                         <div class="flex items-center space-x-4">
                             <div class="w-14 h-14 bg-white/90 rounded-xl flex items-center justify-center shadow-lg transform hover:scale-110 transition-transform duration-300">
-                                <img data-src="${logoUrl}" alt="${safeName} logo" class="w-10 h-10 object-contain" src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M12 2l3.09 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l6.91-1.01L12 2z' fill='%23d1d5db'/%3E%3C/svg%3E" onerror="this.src='${logoUrl}'">
+                                <img data-src="${logoUrl}" data-league-name="${safeName}" alt="${safeName} logo" class="w-10 h-10 object-contain" src="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 24 24%22%3E%3Cpath d=%22M12 2l3.09 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l6.91-1.01L12 2z%22 fill=%22%23d1d5db%22/%3E%3C/svg%3E" onerror="this.onerror=null;this.src=leaguesManager.generateLogoSvg(this.dataset.leagueName || 'League')">
                             </div>
                             <div class="min-w-0 flex-1">
                                 <h3 class="text-2xl font-bold text-white drop-shadow-lg truncate">${safeName}</h3>
@@ -740,7 +577,7 @@ class FootballLeaguesManager {
                     </div>
                 </div>
                 <div class="flex space-x-3">
-                    <button onclick="leaguesManager.viewLeagueDetails(${league.id})" class="flex-1 bg-gradient-to-r from-blue-600 to-blue-800 hover:from-blue-700 hover:to-blue-900 text-white px-4 py-3 rounded-xl font-medium transition-all duration-300 transform hover:scale-105 shadow-md hover:shadow-lg focus:outline-none focus:ring-2 focus:ring-blue-500 focus:ring-offset-2">
+                    <button onclick="leaguesManager.viewLeagueDetails(${Number(league.id)})" class="flex-1 bg-gradient-to-r from-blue-600 to-blue-800 hover:from-blue-700 hover:to-blue-900 text-white px-4 py-3 rounded-xl font-medium transition-all duration-300 transform hover:scale-105 shadow-md hover:shadow-lg focus:outline-none focus:ring-2 focus:ring-blue-500 focus:ring-offset-2">
                         <span class="flex items-center justify-center">
                             <svg class="w-4 h-4 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                 <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"></path>
@@ -749,7 +586,7 @@ class FootballLeaguesManager {
                             Details
                         </span>
                     </button>
-                    <button onclick="leaguesManager.viewLeagueEvents(${league.id})" class="px-4 py-3 bg-white border-2 border-blue-600 text-blue-600 hover:bg-blue-50 rounded-xl font-medium transition-all duration-300 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:ring-offset-2">
+                    <button onclick="leaguesManager.viewLeagueEvents(${Number(league.id)})" class="px-4 py-3 bg-white border-2 border-blue-600 text-blue-600 hover:bg-blue-50 rounded-xl font-medium transition-all duration-300 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:ring-offset-2">
                         <span class="flex items-center justify-center">
                             <svg class="w-4 h-4 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                 <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z"></path>
@@ -775,10 +612,10 @@ class FootballLeaguesManager {
                 btn.classList.add('loading');
             });
 
-            const [leagueResponse, eventCountResponse, recentEventsResponse] = await Promise.allSettled([
-                this.apiRequest(`/leagues/${leagueId}`),
-                this.apiRequest(`/leagues/${leagueId}/events/count`),
-                this.apiRequest(`/leagues/${leagueId}/events/recent?limit=5`)
+            const [leagueResponse, eventCountResponse, leagueEventsResponse] = await Promise.allSettled([
+                this.apiRequest(`/leagues/${encodeURIComponent(leagueId)}`),
+                this.apiRequest(`/leagues/${encodeURIComponent(leagueId)}/events/count`),
+                this.apiRequest(`/events/league/${encodeURIComponent(leagueId)}`)
             ]);
 
             if (leagueResponse.status === 'rejected' || !leagueResponse.value.ok) {
@@ -787,16 +624,18 @@ class FootballLeaguesManager {
 
             const league = await leagueResponse.value.json();
 
-            let eventCount = 0;
-            if (eventCountResponse.status === 'fulfilled' && eventCountResponse.value.ok) {
-                const eventCountData = await eventCountResponse.value.json();
-                eventCount = eventCountData.eventCount || 0;
+            let allLeagueEvents = [];
+            if (leagueEventsResponse.status === 'fulfilled' && leagueEventsResponse.value.ok) {
+                allLeagueEvents = await leagueEventsResponse.value.json();
             }
 
-            let recentEvents = [];
-            if (recentEventsResponse.status === 'fulfilled' && recentEventsResponse.value.ok) {
-                recentEvents = await recentEventsResponse.value.json();
+            let eventCount = allLeagueEvents.length;
+            if (eventCountResponse.status === 'fulfilled' && eventCountResponse.value.ok) {
+                const eventCountData = await eventCountResponse.value.json();
+                eventCount = eventCountData.eventCount ?? eventCount;
             }
+
+            const recentEvents = Array.isArray(allLeagueEvents) ? allLeagueEvents.slice(0, 5) : [];
 
             this.createLeagueModal(league, eventCount, recentEvents);
 
@@ -822,15 +661,20 @@ class FootballLeaguesManager {
             this.setState({ error: 'Invalid league ID' });
             return;
         }
-        window.location.href = `events.html?league=${leagueId}`;
+        window.location.href = `events.html?league=${encodeURIComponent(leagueId)}`;
     }
 
     createLeagueModal(league, eventCount, recentEvents = []) {
-        const safeName = this.escapeHtml(league.name || 'Unknown League');
+        const rawName = league.name || 'Unknown League';
+        const safeName = this.escapeHtml(rawName);
         const safeCountry = this.escapeHtml(league.country || 'Unknown');
         const safeDescription = this.escapeHtml(league.description || 'No description available');
-        const logoUrl = league.logoUrl || this.generateLogoSvg(safeName);
-        const bannerUrl = league.bannerUrl || this.generateBannerSvg(safeName);
+        const safeSeasonStart = this.escapeHtml(league.seasonStart || 'TBD');
+        const safeSeasonEnd = this.escapeHtml(league.seasonEnd || 'TBD');
+        const safeStatus = this.escapeHtml(league.status || 'INACTIVE');
+        const foundedYear = parseInt(league.foundedYear, 10) || 'N/A';
+        const logoUrl = league.logoUrl || this.generateLogoSvg(rawName);
+        const bannerUrl = league.bannerUrl || this.generateBannerSvg(rawName);
 
         const recentEventsHTML = recentEvents.length > 0
             ? recentEvents.map(event => `
@@ -839,11 +683,11 @@ class FootballLeaguesManager {
                         <div class="font-medium text-sm text-gray-800">${this.escapeHtml(event.title || 'Untitled Event')}</div>
                         <div class="text-xs text-gray-500">${this.formatDate(event.eventDate)}</div>
                     </div>
-                    <span class="px-3 py-1 rounded-full text-xs font-medium ${event.status === 'UPCOMING' ? 'bg-blue-100 text-blue-800' :
+                    <span class="px-3 py-1 rounded-full text-xs font-medium ${event.status === 'UPCOMING' || event.status === 'ACTIVE' ? 'bg-blue-100 text-blue-800' :
                     event.status === 'LIVE' ? 'bg-red-100 text-red-800 animate-pulse' :
                         'bg-gray-100 text-gray-800'
                 }">
-                        ${event.status || 'SCHEDULED'}
+                        ${this.escapeHtml(event.status || 'SCHEDULED')}
                     </span>
                 </div>
             `).join('')
@@ -854,12 +698,12 @@ class FootballLeaguesManager {
                 <div class="bg-white rounded-2xl max-w-5xl w-full max-h-[90vh] overflow-y-auto shadow-2xl" style="animation: slideUp 0.3s ease-out;">
                     <div class="relative">
                         <div class="league-banner h-72 bg-gradient-to-br from-blue-600 to-emerald-800 overflow-hidden">
-                            <img src="${bannerUrl}" alt="${safeName} banner" class="w-full h-full object-cover opacity-70 transition-transform duration-500 hover:scale-105" />
+                            <img src="${bannerUrl}" alt="${safeName} banner" data-league-name="${safeName}" onerror="this.onerror=null;this.src=leaguesManager.generateBannerSvg(this.dataset.leagueName || 'League')" class="w-full h-full object-cover opacity-70 transition-transform duration-500 hover:scale-105" />
                             <div class="absolute inset-0 bg-gradient-to-b from-transparent to-black/80"></div>
                             <div class="absolute bottom-6 left-6 right-6">
                                 <div class="flex items-center space-x-4">
                                     <div class="w-20 h-20 bg-white/90 rounded-xl flex items-center justify-center shadow-lg transform hover:scale-110 transition-transform duration-300">
-                                        <img src="${logoUrl}" alt="${safeName} logo" class="w-14 h-14 object-contain" onerror="this.src='${this.generateLogoSvg(safeName)}'">
+                                        <img src="${logoUrl}" alt="${safeName} logo" data-league-name="${safeName}" class="w-14 h-14 object-contain" onerror="this.onerror=null;this.src=leaguesManager.generateLogoSvg(this.dataset.leagueName || 'League')">
                                     </div>
                                     <div class="min-w-0 flex-1">
                                         <h2 class="text-3xl font-bold text-white drop-shadow-lg truncate">${safeName}</h2>
@@ -885,7 +729,7 @@ class FootballLeaguesManager {
                                 </h3>
                                 <div class="grid grid-cols-1 md:grid-cols-2 gap-4 mb-6">
                                     <div class="bg-blue-50 p-4 rounded-xl">
-                                        <div class="text-2xl font-bold text-blue-600">${league.foundedYear || 'N/A'}</div>
+                                        <div class="text-2xl font-bold text-blue-600">${foundedYear}</div>
                                         <div class="text-sm text-gray-600">Founded</div>
                                     </div>
                                     <div class="bg-green-50 p-4 rounded-xl">
@@ -899,7 +743,7 @@ class FootballLeaguesManager {
                                     <div class="bg-gray-50 p-4 rounded-xl">
                                         <div class="flex items-center">
                                             <span class="px-3 py-1 rounded-full text-sm font-medium ${league.status === 'ACTIVE' ? 'bg-green-100 text-green-800 animate-pulse' : 'bg-gray-100 text-gray-800'}">
-                                                ${league.status || 'INACTIVE'}
+                                                ${safeStatus}
                                             </span>
                                         </div>
                                         <div class="text-sm text-gray-600 mt-1">Status</div>
@@ -908,7 +752,7 @@ class FootballLeaguesManager {
                                 <div class="space-y-3">
                                     <div class="flex justify-between items-center py-2 border-b border-gray-200">
                                         <span class="text-gray-600 font-medium">Season Duration:</span>
-                                        <span class="font-medium text-gray-800">${league.seasonStart || 'TBD'} - ${league.seasonEnd || 'TBD'}</span>
+                                        <span class="font-medium text-gray-800">${safeSeasonStart} - ${safeSeasonEnd}</span>
                                     </div>
                                     <div class="pt-2">
                                         <span class="text-gray-600 font-medium">Description:</span>
@@ -929,7 +773,7 @@ class FootballLeaguesManager {
                             </div>
                         </div>
                         <div class="flex space-x-3 pt-4 border-t border-gray-200">
-                            <button onclick="leaguesManager.viewLeagueEvents(${league.id})" class="flex-1 bg-gradient-to-r from-blue-600 to-blue-800 hover:from-blue-700 hover:to-blue-900 text-white px-6 py-3 rounded-xl font-medium transition-all duration-300 transform hover:scale-105 shadow-md hover:shadow-lg focus:outline-none focus:ring-2 focus:ring-blue-500 focus:ring-offset-2">
+                            <button onclick="leaguesManager.viewLeagueEvents(${Number(league.id)})" class="flex-1 bg-gradient-to-r from-blue-600 to-blue-800 hover:from-blue-700 hover:to-blue-900 text-white px-6 py-3 rounded-xl font-medium transition-all duration-300 transform hover:scale-105 shadow-md hover:shadow-lg focus:outline-none focus:ring-2 focus:ring-blue-500 focus:ring-offset-2">
                                 <span class="flex items-center justify-center">
                                     <svg class="w-5 h-5 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                         <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z"></path>
@@ -948,10 +792,11 @@ class FootballLeaguesManager {
 
         document.body.insertAdjacentHTML('beforeend', modalHTML);
 
-        const modal = document.querySelector('.modal-backdrop');
-        this.setupModalFocusTrap(modal);
-
-        this.setupModalRealTimeUpdates(league.id);
+        const modals = document.querySelectorAll('.modal-backdrop');
+        const modal = modals[modals.length - 1];
+        if (modal) {
+            this.setupModalFocusTrap(modal);
+        }
     }
 
     setupModalFocusTrap(modal) {
@@ -964,7 +809,7 @@ class FootballLeaguesManager {
         if (firstFocusable) firstFocusable.focus();
 
         modal.addEventListener('keydown', (e) => {
-            if (e.key === 'Tab') {
+            if (e.key === 'Tab' && focusableElements.length > 0) {
                 if (e.shiftKey) {
                     if (document.activeElement === firstFocusable) {
                         lastFocusable.focus();
@@ -980,34 +825,15 @@ class FootballLeaguesManager {
         });
     }
 
-    setupModalRealTimeUpdates(leagueId) {
-        const originalHandler = this.handleWebSocketMessage.bind(this);
-        this.handleWebSocketMessage = (data) => {
-            originalHandler(data);
-
-            if (data.type === 'event_count_update' && data.payload.leagueId === leagueId) {
-                const eventCountElement = document.getElementById('modal-event-count');
-                if (eventCountElement) {
-                    eventCountElement.textContent = data.payload.eventCount.toLocaleString();
-                    eventCountElement.classList.add('animate-pulse');
-                    setTimeout(() => {
-                        eventCountElement.classList.remove('animate-pulse');
-                    }, 1000);
-                }
-            }
-        };
-    }
-
     closeModal() {
-        const modal = document.querySelector('.modal-backdrop');
+        const modals = document.querySelectorAll('.modal-backdrop');
+        const modal = modals[modals.length - 1];
         if (modal) {
             modal.style.animation = 'fadeOut 0.3s ease-out forwards';
             setTimeout(() => {
                 modal.remove();
             }, 300);
         }
-
-        this.handleWebSocketMessage = this.handleWebSocketMessage.bind(this);
     }
 
     updateStatsDisplay(stats) {
@@ -1079,7 +905,8 @@ class FootballLeaguesManager {
         grid?.classList.remove('hidden');
     }
 
-    async apiRequest(endpoint, options = {}) {
+    async apiRequest(endpoint, options = {}, retryCount = 0) {
+        const MAX_RETRIES = 3;
         const url = `${this.API_BASE_URL}${endpoint}`;
         const defaultOptions = {
             headers: this.getDefaultHeaders(),
@@ -1089,10 +916,10 @@ class FootballLeaguesManager {
 
         const response = await fetch(url, defaultOptions);
 
-        if (response.status === 429) {
-            const retryAfter = response.headers.get('Retry-After') || '5';
-            await this.delay(parseInt(retryAfter) * 1000);
-            return this.apiRequest(endpoint, options);
+        if (response.status === 429 && retryCount < MAX_RETRIES) {
+            const retryAfterSec = Math.max(1, Math.min(30, parseInt(response.headers.get('Retry-After') || '5', 10) || 5));
+            await this.delay(retryAfterSec * 1000);
+            return this.apiRequest(endpoint, options, retryCount + 1);
         }
 
         return response;
@@ -1137,6 +964,7 @@ class FootballLeaguesManager {
     formatDate(dateString) {
         try {
             const date = new Date(dateString);
+            if (isNaN(date.getTime())) return dateString || 'TBD';
             return date.toLocaleDateString('en-US', {
                 month: 'short',
                 day: 'numeric',
@@ -1151,28 +979,29 @@ class FootballLeaguesManager {
 
     escapeHtml(text) {
         const div = document.createElement('div');
-        div.textContent = text;
+        div.textContent = text == null ? '' : String(text);
         return div.innerHTML;
     }
 
     generateLogoSvg(name) {
-        const initial = name.charAt(0).toUpperCase();
-        const colors = ['#3B82F6', '#10B981', '#F59E0B', '#EF4444', '#0e9f57', '#06B6D4'];
-        const color = colors[name.length % colors.length];
+        const safeInput = String(name || 'L');
+        const initial = encodeURIComponent(safeInput.charAt(0).toUpperCase());
+        const colors = ['%233B82F6', '%2310B981', '%23F59E0B', '%23EF4444', '%230e9f57', '%2306B6D4'];
+        const color = colors[safeInput.length % colors.length];
 
-        return `data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 80 80'%3E%3Cdefs%3E%3ClinearGradient id='grad' x1='0%25' y1='0%25' x2='100%25' y2='100%25'%3E%3Cstop offset='0%25' style='stop-color:${color};stop-opacity:1' /%3E%3Cstop offset='100%25' style='stop-color:${color}90;stop-opacity:1' /%3E%3C/linearGradient%3E%3C/defs%3E%3Ccircle cx='40' cy='40' r='35' fill='url(%23grad)'/%3E%3Ctext x='50%25' y='50%25' text-anchor='middle' dy='.3em' fill='white' font-size='28' font-family='Arial, sans-serif' font-weight='bold'%3E${initial}%3C/text%3E%3C/svg%3E`;
+        return `data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 80 80%22%3E%3Cdefs%3E%3ClinearGradient id=%22grad%22 x1=%220%25%22 y1=%220%25%22 x2=%22100%25%22 y2=%22100%25%22%3E%3Cstop offset=%220%25%22 style=%22stop-color:${color};stop-opacity:1%22 /%3E%3Cstop offset=%22100%25%22 style=%22stop-color:${color};stop-opacity:0.8%22 /%3E%3C/linearGradient%3E%3C/defs%3E%3Ccircle cx=%2240%22 cy=%2240%22 r=%2235%22 fill=%22url(%23grad)%22/%3E%3Ctext x=%2250%25%22 y=%2250%25%22 text-anchor=%22middle%22 dy=%22.3em%22 fill=%22white%22 font-size=%2228%22 font-family=%22Arial, sans-serif%22 font-weight=%22bold%22%3E${initial}%3C/text%3E%3C/svg%3E`;
     }
 
     generateBannerSvg(name) {
-        const colors = ['#1E40AF', '#059669', '#D97706', '#DC2626', '#0e9f57', '#0891B2'];
-        const color1 = colors[name.length % colors.length];
-        const color2 = colors[(name.length + 1) % colors.length];
+        const safeInput = String(name || 'League');
+        const colors = ['%231E40AF', '%23059669', '%23D97706', '%23DC2626', '%230e9f57', '%230891B2'];
+        const color1 = colors[safeInput.length % colors.length];
+        const color2 = colors[(safeInput.length + 1) % colors.length];
 
-        return `data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 800 300'%3E%3Cdefs%3E%3ClinearGradient id='bgGrad' x1='0%25' y1='0%25' x2='100%25' y2='100%25'%3E%3Cstop offset='0%25' style='stop-color:${color1};stop-opacity:1' /%3E%3Cstop offset='100%25' style='stop-color:${color2};stop-opacity:1' /%3E%3C/linearGradient%3E%3C/defs%3E%3Crect width='800' height='300' fill='url(%23bgGrad)'/%3E%3Ctext x='50%25' y='50%25' text-anchor='middle' dy='.3em' fill='white' font-size='36' font-family='Arial, sans-serif' font-weight='bold' opacity='0.8'%3E${encodeURIComponent(name)}%3C/text%3E%3C/svg%3E`;
+        return `data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 800 300%22%3E%3Cdefs%3E%3ClinearGradient id=%22bgGrad%22 x1=%220%25%22 y1=%220%25%22 x2=%22100%25%22 y2=%22100%25%22%3E%3Cstop offset=%220%25%22 style=%22stop-color:${color1};stop-opacity:1%22 /%3E%3Cstop offset=%22100%25%22 style=%22stop-color:${color2};stop-opacity:1%22 /%3E%3C/linearGradient%3E%3C/defs%3E%3Crect width=%22800%22 height=%22300%22 fill=%22url(%23bgGrad)%22/%3E%3Ctext x=%2250%25%22 y=%2250%25%22 text-anchor=%22middle%22 dy=%22.3em%22 fill=%22white%22 font-size=%2236%22 font-family=%22Arial, sans-serif%22 font-weight=%22bold%22 opacity=%220.8%22%3E${encodeURIComponent(safeInput)}%3C/text%3E%3C/svg%3E`;
     }
 
     destroy() {
-        this.closeWebSocket();
         this.pauseRealTimeUpdates();
 
         if (this.intersectionObserver) {
@@ -1372,8 +1201,26 @@ document.head.appendChild(advancedStyles);
 // Initialize the application
 let leaguesManager;
 document.addEventListener('DOMContentLoaded', function () {
+    updateNavigation();
     leaguesManager = new FootballLeaguesManager();
+    window.leaguesManager = leaguesManager;
 });
+
+function searchLeagues() {
+    if (leaguesManager) {
+        leaguesManager.performSearch();
+    }
+}
+
+function loadLeagues() {
+    if (!leaguesManager) return;
+    if (leaguesManager.elements['search-input']) {
+        leaguesManager.elements['search-input'].value = '';
+    }
+    leaguesManager.setState({ searchQuery: '', currentFilter: 'all' });
+    leaguesManager.updateFilterUI('all');
+    leaguesManager.loadLeagues(false);
+}
 
 // Cleanup on page unload
 window.addEventListener('beforeunload', function () {
@@ -1384,3 +1231,5 @@ window.addEventListener('beforeunload', function () {
 
 // Export for global access
 window.FootballLeaguesManager = FootballLeaguesManager;
+window.searchLeagues = searchLeagues;
+window.loadLeagues = loadLeagues;

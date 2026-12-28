@@ -32,7 +32,16 @@ public class UserPrincipal implements UserDetails {
     }
 
     public static UserPrincipal create(User user) {
-        Collection<GrantedAuthority> authorities = Collections.singletonList(new SimpleGrantedAuthority("ROLE_USER"));
+        String authority = "ROLE_USER";
+        if (user.getRole() != null) {
+            String role = user.getRole().trim();
+            if (role.equalsIgnoreCase("ADMIN")) {
+                authority = "ROLE_ADMIN";
+            } else if (role.equalsIgnoreCase("CASHIER")) {
+                authority = "ROLE_CASHIER";
+            }
+        }
+        Collection<GrantedAuthority> authorities = Collections.singletonList(new SimpleGrantedAuthority(authority));
 
         return new UserPrincipal(
                 user.getId(),

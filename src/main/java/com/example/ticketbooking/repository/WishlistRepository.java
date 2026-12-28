@@ -37,4 +37,8 @@ public interface WishlistRepository extends JpaRepository<Wishlist, Long> {
     
     @Query("SELECT w FROM Wishlist w WHERE w.user.id = :userId AND w.notifyBeforeEvent = true")
     List<Wishlist> findWishlistsWithEventNotification(@Param("userId") Long userId);
+
+    void deleteByEvent_Id(Long eventId);
+
+    void deleteByUser_Id(Long userId);
 }

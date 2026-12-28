@@ -10,6 +10,6 @@ public class TermsController {
 
     @GetMapping
     public String getTermsPage() {
-        return "terms";
+        return "forward:/terms.html";
     }
 }

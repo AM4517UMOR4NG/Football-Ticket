@@ -243,7 +243,14 @@
         </footer>`;
     }
 
+    let outsideClickHandler = null;
+
     function bindNavbarInteractions() {
+        if (outsideClickHandler) {
+            document.removeEventListener('click', outsideClickHandler);
+            outsideClickHandler = null;
+        }
+
         const themeBtn = document.getElementById('ft-theme-toggle');
         if (themeBtn) {
             themeBtn.addEventListener('click', toggleTheme);
@@ -257,12 +264,13 @@
                 const isHidden = dropdown.classList.toggle('hidden');
                 userBtn.setAttribute('aria-expanded', String(!isHidden));
             });
-            document.addEventListener('click', (e) => {
+            outsideClickHandler = (e) => {
                 if (!userBtn.contains(e.target) && !dropdown.contains(e.target)) {
                     dropdown.classList.add('hidden');
                     userBtn.setAttribute('aria-expanded', 'false');
                 }
-            });
+            };
+            document.addEventListener('click', outsideClickHandler);
         }
 
         const mobileBtn = document.getElementById('mobile-menu-toggle');
@@ -287,6 +295,11 @@
     function renderNavbar() {
         const page = getCurrentPage();
         if (page === 'login.html' || page === 'register.html') return;
+
+        // Remove any legacy standalone #mobile-menu outside <nav> to prevent duplicate IDs
+        document.querySelectorAll('#mobile-menu').forEach(el => {
+            if (!el.closest('nav')) el.remove();
+        });
 
         const existingNav = document.querySelector('nav');
         const wrapper = document.createElement('div');
