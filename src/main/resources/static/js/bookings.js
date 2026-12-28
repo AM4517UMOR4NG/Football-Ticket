@@ -71,7 +71,7 @@ async function initializeBookingsPage() {
 
     } catch (error) {
         console.error('Error initializing bookings page:', error);
-        showError('Please refresh the page to see the cancelled bookings.');
+        showError('Failed to load bookings. Please refresh the page.');
     }
 }
 
@@ -150,32 +150,43 @@ async function loadBookings() {
             };
         }));
 
-        // Auto-sync PENDING bookings with Midtrans (fixes sandbox redirect issue)
+        // Auto-sync PENDING bookings with Midtrans only when payment gateway is configured
         const pendingBookings = enrichedBookings.filter(b => b.status === 'PENDING');
         if (pendingBookings.length > 0) {
-            console.log(`Syncing ${pendingBookings.length} PENDING booking(s) with Midtrans...`);
-            await Promise.all(pendingBookings.map(async (b) => {
-                try {
-                    await fetch(`${API_BASE_URL}/payments/sync-status/${b.bookingReference}`, {
-                        method: 'POST',
-                        headers: { 'Authorization': `Bearer ${token}` }
-                    });
-                } catch (e) { console.warn('Sync failed for', b.bookingReference, e); }
-            }));
-            // Re-fetch bookings to get updated statuses
-            const refreshResponse = await fetch(`${API_BASE_URL}/bookings/my-bookings`, {
-                headers: {
-                    'Authorization': `Bearer ${token}`,
-                    'Content-Type': 'application/json'
+            let gatewayConfigured = false;
+            try {
+                const keyRes = await fetch(`${API_BASE_URL}/payments/client-key`);
+                if (keyRes.ok) {
+                    const keyData = await keyRes.json();
+                    gatewayConfigured = Boolean(keyData.configured);
                 }
-            });
-            if (refreshResponse.ok) {
-                const refreshedBookings = await refreshResponse.json();
-                allBookings = refreshedBookings;
-                updateStats(refreshedBookings);
-                displayBookings(refreshedBookings);
-                hideLoading();
-                return;
+            } catch (_) {
+                gatewayConfigured = false;
+            }
+
+            if (gatewayConfigured) {
+                await Promise.all(pendingBookings.map(async (b) => {
+                    try {
+                        await fetch(`${API_BASE_URL}/payments/sync-status/${encodeURIComponent(b.bookingReference)}`, {
+                            method: 'POST',
+                            headers: { 'Authorization': `Bearer ${token}` }
+                        });
+                    } catch (e) { console.warn('Sync failed for', b.bookingReference, e); }
+                }));
+                const refreshResponse = await fetch(`${API_BASE_URL}/bookings/my-bookings`, {
+                    headers: {
+                        'Authorization': `Bearer ${token}`,
+                        'Content-Type': 'application/json'
+                    }
+                });
+                if (refreshResponse.ok) {
+                    const refreshedBookings = await refreshResponse.json();
+                    allBookings = refreshedBookings;
+                    updateStats(refreshedBookings);
+                    displayBookings(refreshedBookings);
+                    hideLoading();
+                    return;
+                }
             }
         }
 
@@ -230,15 +241,15 @@ function displayBookingEvents(events) {
 
     bookingEventsGrid.innerHTML = events.map(event => `
         <div class="booking-event-card bg-white rounded-2xl shadow-[0_8px_30px_rgb(0,0,0,0.08)] border border-gray-100/80 hover:shadow-[0_20px_40px_rgb(0,0,0,0.12)] hover:border-gray-300 p-4 cursor-pointer transition-all duration-200 hover:shadow-lg hover:scale-105 border-2 border-transparent hover:border-blue-500" 
-             onclick="selectEvent(${event.id})">
+             onclick="selectEvent(${Number(event.id)})">
             <div class="flex justify-between items-start mb-3">
                 <div class="flex-1">
-                    <h4 class="font-semibold text-gray-900 text-lg mb-1">${event.title}</h4>
-                    <p class="text-sm text-gray-600 mb-2">${event.venue}</p>
-                    <p class="text-sm text-gray-500">${formatEventDate(event.eventDate)}</p>
+                    <h4 class="font-semibold text-gray-900 text-lg mb-1">${escapeHtml(event.title)}</h4>
+                    <p class="text-sm text-gray-600 mb-2">${escapeHtml(event.venue)}</p>
+                    <p class="text-sm text-gray-500">${escapeHtml(formatEventDate(event.eventDate))}</p>
                 </div>
                 <div class="text-right">
-                    <div class="text-2xl font-bold text-green-600">Rp ${new Intl.NumberFormat('id-ID').format(event.price)}</div>
+                    <div class="text-2xl font-bold text-green-600">Rp ${new Intl.NumberFormat('id-ID').format(event.price || 0)}</div>
                     <div class="text-xs text-gray-500">per ticket</div>
                 </div>
             </div>
@@ -298,7 +309,8 @@ function setupBookingEventListeners() {
 
     if (increaseTickets) {
         increaseTickets.addEventListener('click', () => {
-            if (currentTicketCount < 10) {
+            const maxAllowed = Math.min(10, Number(selectedEvent?.availableSeats ?? selectedEvent?.totalSeats ?? 10));
+            if (currentTicketCount < maxAllowed) {
                 currentTicketCount++;
                 ticketCount.textContent = currentTicketCount;
                 updateTotalPrice();
@@ -402,11 +414,15 @@ function displayBookings(bookings) {
 
     hideEmptyState();
 
-    bookingsGrid.innerHTML = bookings.map(booking => `
+    bookingsGrid.innerHTML = bookings.map(booking => {
+        const safeRef = escapeHtml(booking.bookingReference);
+        const safeStatus = escapeHtml(booking.status || '');
+        const statusSlug = String(booking.status || '').toLowerCase().replace(/[^a-z0-9-]/g, '');
+        return `
         <div class="booking-card bg-white rounded-3xl shadow-[0_8px_30px_rgb(0,0,0,0.08)] border border-gray-100/80 hover:shadow-[0_20px_40px_rgb(0,0,0,0.12)] hover:border-gray-300 overflow-hidden transition-all duration-500 hover:scale-105">
                 <div class="h-40 relative group overflow-hidden">
                     ${booking.imageUrl ? `
-                    <img src="${booking.imageUrl}" alt="Event" class="w-full h-full object-cover transition-transform duration-500 group-hover:scale-110">
+                    <img src="${escapeHtml(booking.imageUrl)}" alt="Event" class="w-full h-full object-cover transition-transform duration-500 group-hover:scale-110">
                     <div class="absolute inset-0 bg-gradient-to-t from-black/80 via-black/30 to-black/60"></div>
                     ` : `
                     <div class="w-full h-full bg-neutral-900"></div>
@@ -416,17 +432,17 @@ function displayBookings(bookings) {
                         <div class="flex justify-between items-start">
                             <div>
                                 <div class="text-xs font-bold text-white/80 uppercase tracking-wider mb-1">Booking Ref</div>
-                                <div class="text-sm font-mono font-medium text-white bg-black/40 px-2 py-0.5 rounded backdrop-blur-sm border border-white/10">#${booking.bookingReference}</div>
+                                <div class="text-sm font-mono font-medium text-white bg-black/40 px-2 py-0.5 rounded backdrop-blur-sm border border-white/10">#${safeRef}</div>
                             </div>
-                            <div class="status-${booking.status.toLowerCase()} px-3 py-1 rounded-full text-xs font-bold text-white shadow-lg backdrop-blur-md border border-white/20">
-                                ${booking.status}
+                            <div class="status-${statusSlug} px-3 py-1 rounded-full text-xs font-bold text-white shadow-lg backdrop-blur-md border border-white/20">
+                                ${safeStatus}
                             </div>
                         </div>
                     </div>
                 </div>
             
             <div class="p-6">
-                <h3 class="text-xl font-bold text-gray-900 mb-3 line-clamp-2">${booking.eventTitle}</h3>
+                <h3 class="text-xl font-bold text-gray-900 mb-3 line-clamp-2">${escapeHtml(booking.eventTitle)}</h3>
                 
                 <div class="space-y-3 mb-6">
                     <div class="flex items-center text-gray-500 text-sm">
@@ -434,44 +450,53 @@ function displayBookings(bookings) {
                             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17.657 16.657L13.414 20.9a1.998 1.998 0 01-2.827 0l-4.244-4.243a8 8 0 1111.314 0z"></path>
                             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 11a3 3 0 11-6 0 3 3 0 016 0z"></path>
                         </svg>
-                        ${booking.venue}
+                        ${escapeHtml(booking.venue)}
                     </div>
                     <div class="flex items-center text-gray-500 text-sm">
                         <svg class="w-4 h-4 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"></path>
                         </svg>
-                        ${formatEventDate(booking.eventDate)}
+                        ${escapeHtml(formatEventDate(booking.eventDate))}
                     </div>
                     <div class="flex items-center text-gray-500 text-sm">
                         <svg class="w-4 h-4 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 5v2m0 4v2m0 4v2M5 5a2 2 0 00-2 2v3a2 2 0 110 4v3a2 2 0 002 2h14a2 2 0 002-2v-3a2 2 0 110-4V7a2 2 0 00-2-2H5z"></path>
                         </svg>
-                        ${booking.numberOfTickets} ticket${booking.numberOfTickets > 1 ? 's' : ''}
+                        ${Number(booking.numberOfTickets || 0)} ticket${booking.numberOfTickets > 1 ? 's' : ''}
                     </div>
                 </div>
                 
                 <div class="flex items-center justify-between mb-4">
-                    <div class="text-3xl font-bold text-green-600">Rp ${new Intl.NumberFormat('id-ID').format(booking.totalAmount)}</div>
+                    <div class="text-3xl font-bold text-green-600">Rp ${new Intl.NumberFormat('id-ID').format(booking.totalAmount || 0)}</div>
                     <div class="text-sm text-gray-500">total paid</div>
                 </div>
                 
                 <div class="flex space-x-3">
                     ${booking.status === 'CONFIRMED' ? `
-                        <button onclick="viewTicket('${booking.bookingReference}')" 
+                        <button onclick="viewTicket('${safeRef}')" 
                                 class="flex-1 bg-gradient-to-r from-green-600 to-green-700 hover:from-green-700 hover:to-green-800 text-white px-4 py-3 rounded-lg font-medium transition-all duration-200 transform hover:scale-105">
                             View Ticket
                         </button>
-                        <button onclick="cancelBooking(${booking.id})" 
+                        <button onclick="cancelBooking(${Number(booking.id)})" 
+                                class="px-4 py-3 border-2 border-red-600 text-red-600 hover:bg-red-50 rounded-lg font-medium transition-all duration-200">
+                            Cancel
+                        </button>
+                    ` : booking.status === 'PENDING' ? `
+                        <button onclick="viewBookingDetails('${safeRef}')" 
+                                class="flex-1 bg-emerald-600 hover:bg-emerald-700 shadow-lg hover:shadow-sm text-white px-4 py-3 rounded-lg font-medium transition-all duration-200">
+                            View Details
+                        </button>
+                        <button onclick="cancelBooking(${Number(booking.id)})" 
                                 class="px-4 py-3 border-2 border-red-600 text-red-600 hover:bg-red-50 rounded-lg font-medium transition-all duration-200">
                             Cancel
                         </button>
                     ` : booking.status === 'CANCELLED' ? `
-                        <button onclick="viewBookingDetails('${booking.bookingReference}')" 
+                        <button onclick="viewBookingDetails('${safeRef}')" 
                                 class="flex-1 bg-gray-600 hover:bg-gray-700 text-white px-4 py-3 rounded-lg font-medium transition-all duration-200">
                             View Details
                         </button>
                     ` : `
-                        <button onclick="viewBookingDetails('${booking.bookingReference}')" 
+                        <button onclick="viewBookingDetails('${safeRef}')" 
                                 class="flex-1 bg-emerald-600 hover:bg-emerald-700 shadow-lg hover:shadow-sm  text-white px-4 py-3 rounded-lg font-medium transition-all duration-200">
                             View Details
                         </button>
@@ -479,7 +504,8 @@ function displayBookings(bookings) {
                 </div>
             </div>
         </div>
-    `).join('');
+    `;
+    }).join('');
 }
 
 function setupEventListeners() {
@@ -577,7 +603,7 @@ async function cancelBooking(bookingId) {
 
     } catch (error) {
         console.error('Error cancelling booking:', error);
-        showError('Refresh the page to see the cancelled bookings.');
+        showError('Failed to cancel booking. Please try again.');
     }
 }
 
@@ -700,7 +726,7 @@ function showBookingDetailsModal(bookingReference) {
                     <div class="flex justify-between items-start">
                         <div>
                             <h2 class="text-2xl font-bold mb-2">Booking Details</h2>
-                            <p class="text-blue-100">Booking #${booking.bookingReference}</p>
+                            <p class="text-blue-100">Booking #${escapeHtml(booking.bookingReference)}</p>
                         </div>
                         <button onclick="closeModal()" class="text-white hover:text-gray-200">
                             <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -713,31 +739,31 @@ function showBookingDetailsModal(bookingReference) {
                     <div class="grid grid-cols-2 gap-4 mb-6">
                         <div>
                             <div class="text-sm text-gray-500">Event</div>
-                            <div class="font-medium">${booking.eventTitle}</div>
+                            <div class="font-medium">${escapeHtml(booking.eventTitle)}</div>
                         </div>
                         <div>
                             <div class="text-sm text-gray-500">Status</div>
                             <div class="font-medium">
-                                <span class="status-${booking.status.toLowerCase()} px-2 py-1 rounded-full text-xs text-white">
-                                    ${booking.status}
+                                <span class="status-${String(booking.status || '').toLowerCase().replace(/[^a-z0-9-]/g, '')} px-2 py-1 rounded-full text-xs text-white">
+                                    ${escapeHtml(booking.status)}
                                 </span>
                             </div>
                         </div>
                         <div>
                             <div class="text-sm text-gray-500">Venue</div>
-                            <div class="font-medium">${booking.venue}</div>
+                            <div class="font-medium">${escapeHtml(booking.venue)}</div>
                         </div>
                         <div>
                             <div class="text-sm text-gray-500">Date & Time</div>
-                            <div class="font-medium">${formatEventDate(booking.eventDate)}</div>
+                            <div class="font-medium">${escapeHtml(formatEventDate(booking.eventDate))}</div>
                         </div>
                         <div>
                             <div class="text-sm text-gray-500">Tickets</div>
-                            <div class="font-medium">${booking.numberOfTickets}</div>
+                            <div class="font-medium">${Number(booking.numberOfTickets || 0)}</div>
                         </div>
                         <div>
                             <div class="text-sm text-gray-500">Total Amount</div>
-                            <div class="font-medium text-green-600">Rp ${new Intl.NumberFormat('id-ID').format(booking.totalAmount)}</div>
+                            <div class="font-medium text-green-600">Rp ${new Intl.NumberFormat('id-ID').format(booking.totalAmount || 0)}</div>
                         </div>
                     </div>
                     <div class="flex space-x-3">
@@ -782,10 +808,10 @@ function showAllTicketsModal() {
                     <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
                         ${confirmedBookings.map(booking => `
                             <div class="border border-gray-200 rounded-lg p-4">
-                                <div class="font-semibold text-gray-900 mb-2">${booking.eventTitle}</div>
-                                <div class="text-sm text-gray-600 mb-2">${formatEventDate(booking.eventDate)}</div>
-                                <div class="text-sm text-gray-600 mb-3">${booking.venue}</div>
-                                <button onclick="viewTicket('${booking.bookingReference}')" 
+                                <div class="font-semibold text-gray-900 mb-2">${escapeHtml(booking.eventTitle)}</div>
+                                <div class="text-sm text-gray-600 mb-2">${escapeHtml(formatEventDate(booking.eventDate))}</div>
+                                <div class="text-sm text-gray-600 mb-3">${escapeHtml(booking.venue)}</div>
+                                <button onclick="viewTicket('${escapeHtml(booking.bookingReference)}')" 
                                         class="w-full bg-green-700 hover:bg-green-800 text-white px-4 py-2 rounded-lg text-sm font-medium">
                                     View Ticket
                                 </button>
@@ -838,15 +864,15 @@ function showBookingHistoryModal() {
                             <tbody class="bg-white divide-y divide-gray-200">
                                 ${allBookings.map(booking => `
                                     <tr>
-                                        <td class="px-6 py-4 whitespace-nowrap text-sm font-medium text-gray-900">${booking.bookingReference}</td>
-                                        <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-900">${booking.eventTitle}</td>
-                                        <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-500">${formatEventDate(booking.eventDate)}</td>
+                                        <td class="px-6 py-4 whitespace-nowrap text-sm font-medium text-gray-900">${escapeHtml(booking.bookingReference)}</td>
+                                        <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-900">${escapeHtml(booking.eventTitle)}</td>
+                                        <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-500">${escapeHtml(formatEventDate(booking.eventDate))}</td>
                                         <td class="px-6 py-4 whitespace-nowrap">
-                                            <span class="status-${booking.status.toLowerCase()} px-2 py-1 rounded-full text-xs text-white">
-                                                ${booking.status}
+                                            <span class="status-${String(booking.status || '').toLowerCase().replace(/[^a-z0-9-]/g, '')} px-2 py-1 rounded-full text-xs text-white">
+                                                ${escapeHtml(booking.status)}
                                             </span>
                                         </td>
-                                        <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-900">Rp ${new Intl.NumberFormat('id-ID').format(booking.totalAmount)}</td>
+                                        <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-900">Rp ${new Intl.NumberFormat('id-ID').format(booking.totalAmount || 0)}</td>
                                     </tr>
                                 `).join('')}
                             </tbody>
@@ -867,9 +893,9 @@ function showBookingHistoryModal() {
 }
 
 function closeModal() {
-    const modal = document.querySelector('.fixed.inset-0');
-    if (modal) {
-        modal.remove();
+    const modals = document.querySelectorAll('.fixed.inset-0');
+    if (modals.length > 0) {
+        modals[modals.length - 1].remove();
     }
 }
 
@@ -1009,34 +1035,34 @@ async function downloadTicket(bookingReference) {
             <body>
                 <div class="ticket">
                     <div class="header">
-                        <div class="event-title">${booking.eventTitle}</div>
-                        <div class="booking-ref">Booking #${booking.bookingReference}</div>
+                        <div class="event-title">${escapeHtml(booking.eventTitle)}</div>
+                        <div class="booking-ref">Booking #${escapeHtml(booking.bookingReference)}</div>
                     </div>
                     
                     <div class="details">
                         <div class="detail-item">
                             <div class="detail-label">Venue</div>
-                            <div class="detail-value">${booking.venue}</div>
+                            <div class="detail-value">${escapeHtml(booking.venue)}</div>
                         </div>
                         <div class="detail-item">
                             <div class="detail-label">Date & Time</div>
-                            <div class="detail-value">${formatEventDate(booking.eventDate)}</div>
+                            <div class="detail-value">${escapeHtml(formatEventDate(booking.eventDate))}</div>
                         </div>
                         <div class="detail-item">
                             <div class="detail-label">Tickets</div>
-                            <div class="detail-value">${booking.numberOfTickets} ticket${booking.numberOfTickets > 1 ? 's' : ''}</div>
+                            <div class="detail-value">${Number(booking.numberOfTickets || 0)} ticket${booking.numberOfTickets > 1 ? 's' : ''}</div>
                         </div>
                         <div class="detail-item">
                             <div class="detail-label">Total Amount</div>
-                            <div class="detail-value price">Rp ${new Intl.NumberFormat('id-ID').format(booking.totalAmount)}</div>
+                            <div class="detail-value price">Rp ${new Intl.NumberFormat('id-ID').format(booking.totalAmount || 0)}</div>
                         </div>
                         <div class="detail-item">
                             <div class="detail-label">Status</div>
-                            <div class="detail-value"><span class="status">${booking.status}</span></div>
+                            <div class="detail-value"><span class="status">${escapeHtml(booking.status)}</span></div>
                         </div>
                         <div class="detail-item">
                             <div class="detail-label">Booking Date</div>
-                            <div class="detail-value">${formatBookingDate(booking.bookingDate)}</div>
+                            <div class="detail-value">${escapeHtml(formatBookingDate(booking.bookingDate))}</div>
                         </div>
                     </div>
                     
