@@ -1,6 +1,16 @@
 // Enhanced FootballTix Frontend Integration - User Friendly Version (Fixed)
 const API_BASE_URL = '/api';
 
+function escapeHtml(str) {
+    if (str == null) return '';
+    return String(str)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+}
+
 // Wishlist functionality
 async function addToWishlist(eventId) {
     const token = localStorage.getItem('accessToken');
@@ -37,8 +47,10 @@ async function addToWishlist(eventId) {
         }
 
         // Update button state
-        const button = document.querySelector(`[onclick*="addToWishlist(${eventId})"]`);
+        const button = document.querySelector(`.wishlist-btn[data-event-id="${eventId}"]`)
+            || document.querySelector(`[onclick*="addToWishlist(${eventId})"]`);
         if (button) {
+            button.dataset.eventId = String(eventId);
             button.classList.add('added');
             button.innerHTML = '<i class="fas fa-heart"></i>';
             button.title = 'Remove from Wishlist';
@@ -83,7 +95,8 @@ async function removeFromWishlist(eventId) {
         }
 
         // Update button state
-        const button = document.querySelector(`[onclick*="removeFromWishlist(${eventId})"]`);
+        const button = document.querySelector(`.wishlist-btn[data-event-id="${eventId}"]`)
+            || document.querySelector(`[onclick*="removeFromWishlist(${eventId})"]`);
         if (button) {
             button.classList.remove('added');
             button.innerHTML = '<i class="far fa-heart"></i>';
@@ -106,7 +119,7 @@ function showSuccessMessage(message) {
     successDiv.innerHTML = `
         <div class="flex items-center">
             <i class="fas fa-check-circle mr-2"></i>
-            <span>${message}</span>
+            <span>${escapeHtml(message)}</span>
         </div>
     `;
 
@@ -126,8 +139,10 @@ async function checkWishlistStatus() {
     const wishlistButtons = document.querySelectorAll('.wishlist-btn');
 
     for (const button of wishlistButtons) {
-        const eventId = button.getAttribute('onclick')?.match(/addToWishlist\((\d+)\)/)?.[1];
+        const eventId = button.dataset.eventId
+            || button.getAttribute('onclick')?.match(/addToWishlist\((\d+)\)/)?.[1];
         if (!eventId) continue;
+        button.dataset.eventId = String(eventId);
 
         try {
             const response = await fetch(`/api/wishlist/check/${eventId}`, {
@@ -144,7 +159,7 @@ async function checkWishlistStatus() {
                     button.classList.add('added');
                     button.innerHTML = '<i class="fas fa-heart"></i>';
                     button.title = 'Remove from Wishlist';
-                    button.onclick = () => removeFromWishlist(eventId);
+                    button.onclick = () => removeFromWishlist(Number(eventId));
                 }
             }
         } catch (error) {
@@ -159,22 +174,20 @@ const teamSelect = document.getElementById('team-select');
 const searchButton = document.querySelector('.hero-pattern button');
 const featuredMatchesContainer = document.querySelector('.grid.grid-cols-1.md\\:grid-cols-2.lg\\:grid-cols-3');
 
-// Enhanced UI State Management (Removed localStorage usage)
+// Enhanced UI State Management
 let isLoading = false;
 let currentUser = null;
-let favorites = []; // Store in memory instead of localStorage
-let searchHistory = []; // Store in memory instead of localStorage
+let favorites = [];
+let searchHistory = [];
 
 // Initialize carousel and mobile menu
 document.addEventListener('DOMContentLoaded', () => {
     initializeCarousel();
     initializeMobileMenu();
-    applyThemePreference();
     checkWishlistStatus();
     setupThemeToggle();
     initializeApp();
     setupKeyboardShortcuts();
-    setupServiceWorker();
 });
 
 function initializeCarousel() {
@@ -499,7 +512,6 @@ async function initializeApp() {
         setupEventListeners();
         await loadStats();
         setupAutoRefresh();
-        showToast('Ronaldo is the GOAT', 'success', 200);
     } catch (error) {
         console.error('Error initializing app:', error);
         showToast('Failed to load some content. Please refresh the page.', 'error');
@@ -639,17 +651,18 @@ function updateFeaturedMatches(events) {
                             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17.657 16.657L13.414 20.9a1.998 1.998 0 01-2.827 0l-4.244-4.243a8 8 0 1111.314 0z"/>
                             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 11a3 3 0 11-6 0 3 3 0 016 0z"/>
                         </svg>
-                        ${event.venue || 'TBD'}
+                        ${escapeHtml(event.venue || 'TBD')}
                     </div>
                     
                     <div class="flex justify-between items-center">
                         <div class="flex items-center space-x-2">
-                            <span class="text-green-600 dark:text-green-400 font-bold text-lg">From Rp ${event.price || 'TBD'}</span>
-                            <span class="text-xs text-gray-500 dark:text-gray-400 bg-gray-100 dark:bg-gray-700 px-2 py-1 rounded">${getTicketAvailability(event)}</span>
+                            <span class="text-green-600 dark:text-green-400 font-bold text-lg">From Rp ${event.price ? new Intl.NumberFormat('id-ID').format(event.price) : 'TBD'}</span>
+                            <span class="text-xs text-gray-500 dark:text-gray-400 bg-gray-100 dark:bg-gray-700 px-2 py-1 rounded">${escapeHtml(getTicketAvailability(event))}</span>
                         </div>
                         
                         <div class="flex space-x-2">
-                            <button onclick="shareEvent(${event.id}, '${event.title}')"
+                            <button onclick="shareEvent(${Number(event.id)}, this.dataset.eventTitle)"
+                                    data-event-title="${escapeHtml(event.title)}"
                                     class="bg-gray-100 hover:bg-gray-200 dark:bg-gray-700 dark:hover:bg-gray-600 text-gray-700 dark:text-gray-300 p-2 rounded-md transition-all duration-150 ease-in-out hover:scale-110"
                                     title="Share this match">
                                 <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -657,7 +670,8 @@ function updateFeaturedMatches(events) {
                                 </svg>
                             </button>
                             <button class="bg-blue-700 hover:bg-blue-800 text-white px-6 py-2 rounded-md text-sm font-medium transition-all duration-150 ease-in-out hover:scale-105 shadow-lg hover:shadow-xl transform active:scale-95"
-                                    onclick="handleBuyTickets(${event.id}, '${event.title}')">
+                                    data-event-title="${escapeHtml(event.title)}"
+                                    onclick="handleBuyTickets(${Number(event.id)}, this.dataset.eventTitle, this)">
                                 Buy Tickets
                             </button>
                         </div>
@@ -688,12 +702,12 @@ async function handleSearch() {
     showLoadingSpinner(document.body, 'Searching matches...');
 
     try {
-        let url = `${API_BASE_URL}/events/search?`;
-        if (league) url += `league=${encodeURIComponent(league)}&`;
-        if (team) url += `team=${encodeURIComponent(team)}&`;
-        if (date) url += `date=${encodeURIComponent(date)}&`;
+        const params = new URLSearchParams();
+        if (league) params.set('league', league);
+        if (team) params.set('query', team);
+        if (date) params.set('date', date);
 
-        const response = await fetch(url);
+        const response = await fetch(`${API_BASE_URL}/events/search?${params.toString()}`);
         if (!response.ok) throw new Error(`Search failed: HTTP ${response.status} - ${response.statusText}`);
 
         const events = await response.json();
@@ -705,9 +719,8 @@ async function handleSearch() {
         }
 
         showToast(`Found ${events.length} match(es)`, 'success');
-        // Use sessionStorage instead of localStorage for temporary data
         sessionStorage.setItem('searchResults', JSON.stringify(events));
-        window.location.href = `events.html?search=true`;
+        window.location.href = 'events.html?search=true';
     } catch (error) {
         console.error('Error searching events:', error);
         showToast(`Search failed: ${error.message}. Please try again.`, 'error');
@@ -717,8 +730,7 @@ async function handleSearch() {
 }
 
 // Enhanced Buy Tickets functionality
-function handleBuyTickets(eventId, eventTitle) {
-    // Check if user is authenticated using sessionStorage
+function handleBuyTickets(eventId, eventTitle, triggerBtn) {
     const token = sessionStorage.getItem('accessToken') || localStorage.getItem('accessToken');
 
     if (!token) {
@@ -732,14 +744,14 @@ function handleBuyTickets(eventId, eventTitle) {
         return;
     }
 
-    const button = event.target;
-    const originalText = button.textContent;
-    button.textContent = 'Opening...';
-    button.disabled = true;
+    if (triggerBtn) {
+        triggerBtn.textContent = 'Opening...';
+        triggerBtn.disabled = true;
+    }
 
     setTimeout(() => {
-        window.location.href = `events.html?eventId=${eventId}&eventTitle=${encodeURIComponent(eventTitle)}`;
-    }, 500);
+        window.location.href = `book-tickets.html?eventId=${encodeURIComponent(eventId)}&eventTitle=${encodeURIComponent(eventTitle || '')}`;
+    }, 300);
 }
 
 // Favorite functionality
@@ -882,11 +894,12 @@ async function loadUserPreferences() {
 
 // Utility Functions
 function getTicketAvailability(event) {
-    const random = Math.random();
-    if (random > 0.8) return 'Few left';
-    if (random > 0.6) return 'Available';
-    if (random > 0.3) return 'Good availability';
-    return 'High demand';
+    const available = Number(event?.availableSeats ?? event?.totalSeats ?? 0);
+    const total = Number(event?.totalSeats ?? available);
+    if (available <= 0) return 'Sold Out';
+    if (total > 0 && available / total <= 0.15) return 'Few left';
+    if (total > 0 && available / total <= 0.4) return 'High demand';
+    return `${available.toLocaleString()} left`;
 }
 
 function formatMatchTime(dateString) {
@@ -904,8 +917,11 @@ function formatMatchTime(dateString) {
 }
 
 function getLeagueFromEvent(event) {
-    const title = (event.title || '').toLowerCase();
-    const venue = (event.venue || '').toLowerCase();
+    if (event?.leagueName) {
+        return event.leagueName;
+    }
+    const title = (event?.title || '').toLowerCase();
+    const venue = (event?.venue || '').toLowerCase();
 
     const leagues = {
         'premier league': ['manchester', 'chelsea', 'arsenal', 'liverpool', 'tottenham', 'london'],
@@ -1040,7 +1056,7 @@ function handleNewsletterSubscription(event) {
 function setupErrorBoundary() {
     window.addEventListener('error', (event) => {
         console.error('Global error:', event.error);
-        showToast('Chill bro, it\'s just a test.', 'error');
+        showToast('An unexpected error occurred. Please try again.', 'error');
     });
 
     window.addEventListener('unhandledrejection', (event) => {
@@ -1069,12 +1085,12 @@ async function loadLeagues() {
 
 function loadFallbackLeagues() {
     const fallbackLeagues = {
-        'premier-league': { name: 'Premier League' },
-        'la-liga': { name: 'La Liga' },
+        'premier': { name: 'Premier League' },
+        'laliga': { name: 'La Liga' },
         'bundesliga': { name: 'Bundesliga' },
-        'serie-a': { name: 'Serie A' },
-        'ligue-1': { name: 'Ligue 1' },
-        'champions-league': { name: 'Champions League' }
+        'seriea': { name: 'Serie A' },
+        'ligue1': { name: 'Ligue 1' },
+        'champions': { name: 'Champions League' }
     };
     updateLeagueSelect(fallbackLeagues);
     showToast('Loaded offline league data', 'info');
@@ -1186,11 +1202,11 @@ async function handleLeagueChange() {
 
 function loadFallbackTeams(league) {
     const fallbackTeams = {
-        'premier-league': ['Manchester United', 'Liverpool', 'Chelsea', 'Arsenal', 'Manchester City', 'Tottenham'],
-        'la-liga': ['Real Madrid', 'Barcelona', 'Atletico Madrid', 'Sevilla', 'Valencia'],
+        'premier': ['Manchester United', 'Liverpool', 'Chelsea', 'Arsenal', 'Manchester City', 'Tottenham'],
+        'laliga': ['Real Madrid', 'Barcelona', 'Atletico Madrid', 'Sevilla', 'Valencia'],
         'bundesliga': ['Bayern Munich', 'Borussia Dortmund', 'RB Leipzig', 'Bayer Leverkusen'],
-        'serie-a': ['Juventus', 'AC Milan', 'Inter Milan', 'Napoli', 'AS Roma'],
-        'ligue-1': ['PSG', 'Marseille', 'Lyon', 'Monaco', 'Lille']
+        'seriea': ['Juventus', 'AC Milan', 'Inter Milan', 'Napoli', 'AS Roma'],
+        'ligue1': ['PSG', 'Marseille', 'Lyon', 'Monaco', 'Lille']
     };
 
     const teams = fallbackTeams[league] || [];
@@ -1213,7 +1229,7 @@ function updateTeamSelect(events) {
 
     Array.from(teams).sort().forEach(team => {
         const option = document.createElement('option');
-        option.value = team.toLowerCase().replace(/\s+/g, '-');
+        option.value = team;
         option.textContent = team;
         teamSelect.appendChild(option);
     });
@@ -1229,7 +1245,7 @@ function updateTeamSelectWithArray(teams) {
 
     teams.forEach(team => {
         const option = document.createElement('option');
-        option.value = team.toLowerCase().replace(/\s+/g, '-');
+        option.value = team;
         option.textContent = team;
         teamSelect.appendChild(option);
     });
