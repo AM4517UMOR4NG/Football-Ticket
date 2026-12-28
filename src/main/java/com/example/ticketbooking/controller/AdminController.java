@@ -9,6 +9,8 @@ import com.example.ticketbooking.repository.UserRepository;
 import com.example.ticketbooking.repository.BookingRepository;
 import com.example.ticketbooking.repository.EventRepository;
 import lombok.RequiredArgsConstructor;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.Authentication;
@@ -27,6 +29,8 @@ import java.util.Map;
 @RequiredArgsConstructor
 public class AdminController {
 
+    private static final Logger logger = LoggerFactory.getLogger(AdminController.class);
+
     private final UserRepository userRepository;
     private final BookingRepository bookingRepository;
     private final EventRepository eventRepository;
@@ -37,9 +41,6 @@ public class AdminController {
     public ResponseEntity<?> getAdminProfile() {
         try {
             Authentication auth = SecurityContextHolder.getContext().getAuthentication();
-            System.out.println("Auth: " + auth);
-            System.out.println("Auth name: " + (auth != null ? auth.getName() : "null"));
-            System.out.println("Auth authorities: " + (auth != null ? auth.getAuthorities() : "null"));
 
             if (auth == null || !auth.isAuthenticated()) {
                 return ResponseEntity.status(401).body(Map.of("error", "Not authenticated"));
@@ -61,7 +62,7 @@ public class AdminController {
             AdminProfileDTO adminProfile = createAdminProfileDTO(admin);
             return ResponseEntity.ok(adminProfile);
         } catch (Exception e) {
-            e.printStackTrace();
+            logger.error("Error loading admin profile: {}", e.getMessage());
             return ResponseEntity.badRequest().body(Map.of("error", e.getMessage()));
         }
     }
@@ -82,16 +83,25 @@ public class AdminController {
 
             //Update admin fields
             if (updateDTO.getFullName() != null) {
-                admin.setFullName(updateDTO.getFullName());
+                admin.setFullName(updateDTO.getFullName().trim());
             }
             if (updateDTO.getEmail() != null) {
-                admin.setEmail(updateDTO.getEmail());
+                String trimmedEmail = updateDTO.getEmail().trim();
+                if (trimmedEmail.isEmpty() || !trimmedEmail.contains("@")) {
+                    return ResponseEntity.badRequest().body(Map.of("error", "Please provide a valid email address"));
+                }
+                userRepository.findByEmail(trimmedEmail).ifPresent(other -> {
+                    if (!other.getId().equals(admin.getId())) {
+                        throw new IllegalArgumentException("Email already registered");
+                    }
+                });
+                admin.setEmail(trimmedEmail);
             }
             if (updateDTO.getPhone() != null) {
-                admin.setPhone(updateDTO.getPhone());
+                admin.setPhone(updateDTO.getPhone().trim());
             }
             if (updateDTO.getAddress() != null) {
-                admin.setAddress(updateDTO.getAddress());
+                admin.setAddress(updateDTO.getAddress().trim());
             }
 
             //Update additional admin fields
@@ -111,8 +121,6 @@ public class AdminController {
         try {
             //Check authentication first
             Authentication auth = SecurityContextHolder.getContext().getAuthentication();
-            System.out.println("Stats Auth: " + auth);
-            System.out.println("Stats Auth name: " + (auth != null ? auth.getName() : "null"));
 
             if (auth == null || !auth.isAuthenticated()) {
                 return ResponseEntity.status(401).body(Map.of("error", "Not authenticated"));
@@ -154,6 +162,7 @@ public class AdminController {
             Double totalRevenue = bookingRepository.findAll().stream()
                     .filter(booking -> booking.getStatus() == Booking.BookingStatus.CONFIRMED ||
                             booking.getStatus() == Booking.BookingStatus.COMPLETED)
+                    .filter(booking -> booking.getTotalAmount() != null)
                     .mapToDouble(booking -> booking.getTotalAmount().doubleValue())
                     .sum();
             stats.put("totalRevenue", totalRevenue);
@@ -164,8 +173,8 @@ public class AdminController {
 
             return ResponseEntity.ok(stats);
         } catch (Exception e) {
-            e.printStackTrace();
-            return ResponseEntity.badRequest().body(Map.of("error", e.getMessage(), "details", e.toString()));
+            logger.error("Error computing admin stats: {}", e.getMessage());
+            return ResponseEntity.badRequest().body(Map.of("error", "Failed to load system statistics"));
         }
     }
 
@@ -177,7 +186,7 @@ public class AdminController {
             List<User> users;
             if (q != null && !q.trim().isEmpty()) {
                 users = userRepository
-                        .findByUsernameContainingIgnoreCaseOrEmailContainingIgnoreCaseOrFullNameContainingIgnoreCase(q);
+                        .findByUsernameContainingIgnoreCaseOrEmailContainingIgnoreCaseOrFullNameContainingIgnoreCase(q.trim());
             } else {
                 users = userRepository.findAll();
             }
@@ -239,16 +248,15 @@ public class AdminController {
 
     //System management endpoints
     @PostMapping("/system/maintenance")
-    public ResponseEntity<?> toggleMaintenanceMode(@RequestBody Map<String, Boolean> request) {
-        try {
-            Boolean enabled = request.get("enabled");
-            return ResponseEntity.ok(Map.of(
-                    "message", "Maintenance mode " + (enabled ? "enabled" : "disabled"),
-                    "maintenanceMode", enabled,
-                    "timestamp", LocalDateTime.now()));
-        } catch (Exception e) {
-            return ResponseEntity.badRequest().body(Map.of("error", e.getMessage()));
+    public ResponseEntity<?> toggleMaintenanceMode(@RequestBody(required = false) Map<String, Boolean> request) {
+        if (request == null || request.get("enabled") == null) {
+            return ResponseEntity.badRequest().body(Map.of("error", "Maintenance 'enabled' flag is required"));
         }
+        boolean enabled = request.get("enabled");
+        return ResponseEntity.ok(Map.of(
+                "message", "Maintenance mode " + (enabled ? "enabled" : "disabled"),
+                "maintenanceMode", enabled,
+                "timestamp", LocalDateTime.now()));
     }
 
     @PostMapping("/security/force-logout-all")
@@ -295,6 +303,7 @@ public class AdminController {
         dto.setTotalRevenue(bookingRepository.findAll().stream()
                 .filter(booking -> booking.getStatus() == Booking.BookingStatus.CONFIRMED ||
                         booking.getStatus() == Booking.BookingStatus.COMPLETED)
+                .filter(booking -> booking.getTotalAmount() != null)
                 .mapToDouble(booking -> booking.getTotalAmount().doubleValue())
                 .sum());
         dto.setSystemStatus("Online");
