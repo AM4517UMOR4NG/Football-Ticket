@@ -342,11 +342,51 @@
         renderFooter();
     }
 
+    function formatCurrency(amount) {
+        const num = Number(amount || 0);
+        return 'Rp ' + num.toLocaleString('id-ID');
+    }
+
+    function showToast(message, isError = false) {
+        let toast = document.getElementById('ft-global-toast');
+        if (!toast) {
+            toast = document.createElement('div');
+            toast.id = 'ft-global-toast';
+            toast.style.cssText = 'position:fixed;bottom:20px;right:20px;z-index:9999;padding:12px 18px;border-radius:8px;font-size:14px;font-weight:600;color:#fff;box-shadow:0 8px 24px rgba(0,0,0,0.2);transition:opacity 0.2s ease;';
+            document.body.appendChild(toast);
+        }
+        toast.style.background = isError ? '#dc2626' : '#0e9f57';
+        toast.textContent = message;
+        toast.style.opacity = '1';
+        clearTimeout(toast._timer);
+        toast._timer = setTimeout(() => { toast.style.opacity = '0'; }, 3200);
+    }
+
+    async function apiFetch(url, options = {}) {
+        const { token } = getAuthState();
+        const headers = Object.assign({ 'Content-Type': 'application/json' }, options.headers || {});
+        if (token && !headers.Authorization) {
+            headers.Authorization = `Bearer ${token}`;
+        }
+        const res = await fetch(url, Object.assign({}, options, { headers }));
+        if (res.status === 401) {
+            logout();
+            throw new Error('Session expired. Please sign in again.');
+        }
+        return res;
+    }
+
     window.FootballTixLayout = {
         renderNavbar,
         renderFooter,
         toggleTheme,
-        logout
+        logout,
+        escapeHtml,
+        getAuthState,
+        formatCurrency,
+        showToast,
+        apiFetch
     };
+    window.FT = window.FootballTixLayout;
     window.handleLogout = logout;
 })();
