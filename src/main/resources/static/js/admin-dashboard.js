@@ -59,10 +59,11 @@ async function checkAdminAuth() {
 
 // --- Clear authentication data ---
 function clearAuthData() {
-    localStorage.removeItem('accessToken');
-    localStorage.removeItem('userRole');
-    localStorage.removeItem('userData');
-    localStorage.removeItem('refreshToken');
+    [
+        'accessToken', 'jwtToken', 'refreshToken',
+        'userId', 'username', 'userRole', 'userData',
+        'loginTime', 'sessionExpiry'
+    ].forEach(key => localStorage.removeItem(key));
 }
 
 // --- Redirect to login ---
@@ -74,10 +75,12 @@ function redirectToLogin() {
 }
 
 // --- Fetch & Render Statistics ---
-async function loadStats() {
+async function loadStats(skipAuthCheck = false) {
     try {
-        const isAuthenticated = await checkAdminAuth();
-        if (!isAuthenticated) return;
+        if (!skipAuthCheck) {
+            const isAuthenticated = await checkAdminAuth();
+            if (!isAuthenticated) return;
+        }
 
         const [userStats, bookingStats] = await Promise.all([
             fetchJson(`${API_BASE_URL}/users/stats`),
@@ -109,15 +112,17 @@ function updateStatElement(element, value, fallback = 0) {
 }
 
 // --- Fetch & Render User Table ---
-async function loadUsers() {
+async function loadUsers(skipAuthCheck = false) {
     if (!usersTableBody) {
         console.error('Users table body element not found');
         return;
     }
 
     try {
-        const isAuthenticated = await checkAdminAuth();
-        if (!isAuthenticated) return;
+        if (!skipAuthCheck) {
+            const isAuthenticated = await checkAdminAuth();
+            if (!isAuthenticated) return;
+        }
 
         usersTableBody.innerHTML = '<tr><td colspan="6"><div class="flex items-center justify-center py-4"><div class="animate-spin rounded-full h-6 w-6 border-b-2 border-blue-600"></div><span class="ml-2">Loading users...</span></div></td></tr>';
 
@@ -144,34 +149,44 @@ function renderUsersTable(users) {
         return;
     }
 
-    usersTableBody.innerHTML = users.map(user => `
+    usersTableBody.innerHTML = users.map(user => {
+        const fullName = user.fullName || [user.firstName, user.lastName].filter(Boolean).join(' ') || '-';
+        const roleBadgeClass = user.role === 'ADMIN'
+            ? 'bg-red-100 text-red-700'
+            : user.role === 'CASHIER'
+                ? 'bg-emerald-100 text-emerald-700'
+                : 'bg-blue-100 text-blue-700';
+        return `
         <tr class="hover:bg-gray-50">
             <td class="px-4 py-2">${escapeHtml(user.id || '-')}</td>
             <td class="px-4 py-2">${escapeHtml(user.username || '-')}</td>
             <td class="px-4 py-2">${escapeHtml(user.email || '-')}</td>
-            <td class="px-4 py-2">${escapeHtml(user.fullName || user.firstName + ' ' + user.lastName || '-')}</td>
+            <td class="px-4 py-2">${escapeHtml(fullName)}</td>
             <td class="px-4 py-2">
-                <span class="px-2 py-1 rounded-full text-xs font-semibold ${user.role === 'ADMIN' ? 'bg-red-100 text-red-700' : 'bg-blue-100 text-blue-700'}">
+                <span class="px-2 py-1 rounded-full text-xs font-semibold ${roleBadgeClass}">
                     ${escapeHtml(user.role || 'USER')}
                 </span>
             </td>
             <td class="px-4 py-2">
-                ${user.role !== 'ADMIN' ? `<button onclick="deleteUser(${user.id})" class="text-red-600 hover:text-red-800 hover:underline transition-colors">Delete</button>` : '<span class="text-gray-400">Protected</span>'}
+                ${user.role !== 'ADMIN' ? `<button onclick="deleteUser(${Number(user.id)})" class="text-red-600 hover:text-red-800 hover:underline transition-colors">Delete</button>` : '<span class="text-gray-400">Protected</span>'}
             </td>
         </tr>
-    `).join('');
+        `;
+    }).join('');
 }
 
 // --- Fetch & Render Booking Table ---
-async function loadBookings() {
+async function loadBookings(skipAuthCheck = false) {
     if (!bookingsTableBody) {
         console.error('Bookings table body element not found');
         return;
     }
 
     try {
-        const isAuthenticated = await checkAdminAuth();
-        if (!isAuthenticated) return;
+        if (!skipAuthCheck) {
+            const isAuthenticated = await checkAdminAuth();
+            if (!isAuthenticated) return;
+        }
 
         bookingsTableBody.innerHTML = '<tr><td colspan="5"><div class="flex items-center justify-center py-4"><div class="animate-spin rounded-full h-6 w-6 border-b-2 border-blue-600"></div><span class="ml-2">Loading bookings...</span></div></td></tr>';
 
@@ -362,10 +377,10 @@ async function deleteUser(userId) {
 
         if (response.ok) {
             showToast('User deleted successfully!');
-            await Promise.all([loadUsers(), loadStats()]);
+            await Promise.all([loadUsers(true), loadStats(true)]);
         } else {
             const errorData = await response.json().catch(() => ({ message: 'Unknown error' }));
-            throw new Error(errorData.message || `HTTP ${response.status}`);
+            throw new Error(errorData.error || errorData.message || `HTTP ${response.status}`);
         }
     } catch (error) {
         console.error('Delete user error:', error);
@@ -392,10 +407,10 @@ async function deleteBooking(bookingId) {
 
         if (response.ok) {
             showToast('Booking deleted successfully!');
-            await Promise.all([loadBookings(), loadStats()]);
+            await Promise.all([loadBookings(true), loadStats(true)]);
         } else {
             const errorData = await response.json().catch(() => ({ message: 'Unknown error' }));
-            throw new Error(errorData.message || `HTTP ${response.status}`);
+            throw new Error(errorData.error || errorData.message || `HTTP ${response.status}`);
         }
     } catch (error) {
         console.error('Delete booking error:', error);
@@ -453,7 +468,7 @@ async function fetchJson(url) {
 
         if (!response.ok) {
             const errorData = await response.json().catch(() => ({ message: 'Unknown error' }));
-            throw new Error(errorData.message || `HTTP ${response.status}`);
+            throw new Error(errorData.error || errorData.message || `HTTP ${response.status}`);
         }
 
         const data = await response.json();
@@ -473,8 +488,11 @@ async function fetchJson(url) {
 // --- Refresh data function ---
 async function refreshAllData() {
     try {
+        const isAuthenticated = await checkAdminAuth();
+        if (!isAuthenticated) return;
+
         showToast('Refreshing data...', false);
-        await Promise.all([loadStats(), loadUsers(), loadBookings()]);
+        await Promise.all([loadStats(true), loadUsers(true), loadBookings(true)]);
         showToast('Data refreshed successfully!');
     } catch (error) {
         console.error('Error refreshing data:', error);
@@ -487,15 +505,15 @@ async function initAdminDashboard() {
     console.log('Initializing admin dashboard...');
 
     try {
-        // First check authentication
+        // First check authentication once
         const isAuthenticated = await checkAdminAuth();
         if (!isAuthenticated) return;
 
         // Load all data
         await Promise.all([
-            loadStats(),
-            loadUsers(),
-            loadBookings()
+            loadStats(true),
+            loadUsers(true),
+            loadBookings(true)
         ]);
 
         console.log('Admin dashboard initialized successfully');
@@ -513,6 +531,14 @@ async function initAdminDashboard() {
 window.deleteUser = deleteUser;
 window.deleteBooking = deleteBooking;
 window.refreshAllData = refreshAllData;
+window.handleLogout = function () {
+    if (window.FootballTixLayout) {
+        window.FootballTixLayout.logout();
+        return;
+    }
+    clearAuthData();
+    window.location.href = 'index.html';
+};
 
 // Initialize when DOM is loaded
 document.addEventListener('DOMContentLoaded', initAdminDashboard);
