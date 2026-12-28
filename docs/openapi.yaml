@@ -1,0 +1,833 @@
+openapi: 3.0.3
+info:
+  title: FootballTix REST API
+  version: 1.0.0
+  description: >
+    Matchday football ticketing platform built with Spring Boot 3, Java 17,
+    JWT + Google OAuth2 authentication, concurrency-safe PESSIMISTIC_WRITE seat locking,
+    Midtrans Snap payment verification, and ZXing QR entry pass generation.
+  license:
+    name: MIT
+    url: https://opensource.org/licenses/MIT
+servers:
+  - url: http://localhost:8080
+    description: Local development server
+
+tags:
+  - name: Auth
+    description: Registration, JWT login, Google OAuth2 sign-in, and token verification
+  - name: Events
+    description: Match fixtures catalog, search, stats, and admin CRUD
+  - name: Leagues
+    description: Competition leagues catalog and admin CRUD
+  - name: Bookings
+    description: Concurrency-safe ticket reservations, cancellation, confirmation, and QR passes
+  - name: Payments
+    description: Midtrans Snap client configuration, signed webhook notifications, and status sync
+  - name: Profile
+    description: Authenticated user profile management and password changes
+  - name: Wishlist
+    description: Saved match wishlist operations
+  - name: Cashier
+    description: Counter verification and booking lookup (CASHIER / ADMIN)
+  - name: Admin
+    description: Platform administration, user management, analytics, and audit logs (ADMIN)
+  - name: About
+    description: Public platform overview, team, values, and summary statistics
+
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+      description: HS512 JWT returned by /api/auth/login, /api/auth/register, or /api/auth/google
+
+  schemas:
+    RegisterRequest:
+      type: object
+      required: [username, email, password, fullName]
+      properties:
+        username:
+          type: string
+          example: matchdayfan
+        email:
+          type: string
+          format: email
+          example: fan@example.com
+        password:
+          type: string
+          format: password
+          description: Minimum 8 characters with uppercase, lowercase, number, and special character
+          example: Matchday#2026
+        fullName:
+          type: string
+          example: Alogo Situmorang
+        phoneNumber:
+          type: string
+          example: "+6281234567890"
+
+    LoginRequest:
+      type: object
+      required: [username, password]
+      properties:
+        username:
+          type: string
+          example: Alogo12
+        password:
+          type: string
+          format: password
+          example: Alogo.situ24
+
+    GoogleAuthRequest:
+      type: object
+      required: [idToken]
+      properties:
+        idToken:
+          type: string
+          description: Google Sign-In OAuth2 ID token (requires verified email)
+
+    AuthResponse:
+      type: object
+      properties:
+        token:
+          type: string
+        username:
+          type: string
+        email:
+          type: string
+        role:
+          type: string
+          enum: [USER, CASHIER, ADMIN]
+
+    EventPayload:
+      type: object
+      required: [title, homeTeam, awayTeam, stadium, eventDate, price, totalSeats]
+      properties:
+        id:
+          type: integer
+          format: int64
+        title:
+          type: string
+          example: Arsenal vs Chelsea
+        homeTeam:
+          type: string
+          example: Arsenal
+        awayTeam:
+          type: string
+          example: Chelsea
+        league:
+          type: string
+          example: Premier League
+        stadium:
+          type: string
+          example: Emirates Stadium
+        eventDate:
+          type: string
+          format: date-time
+        price:
+          type: number
+          format: double
+          example: 750000
+        totalSeats:
+          type: integer
+          example: 500
+        availableSeats:
+          type: integer
+          example: 420
+        featured:
+          type: boolean
+
+    LeaguePayload:
+      type: object
+      required: [name, country]
+      properties:
+        id:
+          type: integer
+          format: int64
+        name:
+          type: string
+          example: Premier League
+        country:
+          type: string
+          example: England
+        active:
+          type: boolean
+
+    CreateBookingRequest:
+      type: object
+      required: [eventId, numberOfTickets]
+      properties:
+        eventId:
+          type: integer
+          format: int64
+          example: 1
+        numberOfTickets:
+          type: integer
+          minimum: 1
+          maximum: 10
+          example: 2
+        paymentMethod:
+          type: string
+          example: MIDTRANS
+
+    BookingResponse:
+      type: object
+      properties:
+        id:
+          type: integer
+          format: int64
+        bookingReference:
+          type: string
+          example: FT-20261228-ABCD1234
+        status:
+          type: string
+          enum: [PENDING, CONFIRMED, CANCELLED]
+        numberOfTickets:
+          type: integer
+        totalPrice:
+          type: number
+        snapToken:
+          type: string
+          nullable: true
+
+    MidtransWebhookPayload:
+      type: object
+      required: [order_id, status_code, gross_amount, signature_key, transaction_status]
+      properties:
+        order_id:
+          type: string
+        status_code:
+          type: string
+          example: "200"
+        gross_amount:
+          type: string
+          example: "1500000.00"
+        signature_key:
+          type: string
+          description: SHA-512(order_id + status_code + gross_amount + server_key)
+        transaction_status:
+          type: string
+          example: settlement
+        fraud_status:
+          type: string
+          example: accept
+
+    ErrorResponse:
+      type: object
+      properties:
+        error:
+          type: string
+        message:
+          type: string
+
+paths:
+  /api/auth/register:
+    post:
+      tags: [Auth]
+      summary: Register a new fan account (role forced to USER)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RegisterRequest'
+      responses:
+        '200':
+          description: Account created and JWT issued
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuthResponse'
+        '400':
+          description: Validation error or weak password
+
+  /api/auth/login:
+    post:
+      tags: [Auth]
+      summary: Authenticate with username and password
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LoginRequest'
+      responses:
+        '200':
+          description: Authenticated successfully
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuthResponse'
+        '401':
+          description: Invalid credentials
+
+  /api/auth/google/client-id:
+    get:
+      tags: [Auth]
+      summary: Retrieve configured Google OAuth2 Client ID
+      responses:
+        '200':
+          description: Client ID payload (empty if OAuth2 is disabled)
+
+  /api/auth/google:
+    post:
+      tags: [Auth]
+      summary: Authenticate via Google OAuth2 ID token
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/GoogleAuthRequest'
+      responses:
+        '200':
+          description: Authenticated via verified Google account
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuthResponse'
+        '401':
+          description: Invalid or unverified Google token
+
+  /api/auth/verify:
+    get:
+      tags: [Auth]
+      summary: Verify current JWT token and return active session claims
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: Token is valid
+        '401':
+          description: Missing, expired, or invalid token
+
+  /api/events:
+    get:
+      tags: [Events]
+      summary: List all football match events
+      responses:
+        '200':
+          description: Array of match events
+    post:
+      tags: [Events]
+      summary: Create a new match event (ADMIN)
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/EventPayload'
+      responses:
+        '200':
+          description: Event created
+        '403':
+          description: Requires ADMIN role
+
+  /api/events/upcoming:
+    get:
+      tags: [Events]
+      summary: List upcoming football fixtures
+      responses:
+        '200':
+          description: Array of upcoming events
+
+  /api/events/featured:
+    get:
+      tags: [Events]
+      summary: List featured highlight fixtures
+      responses:
+        '200':
+          description: Array of featured events
+
+  /api/events/search:
+    get:
+      tags: [Events]
+      summary: Search matches by keyword, team, or stadium
+      parameters:
+        - in: query
+          name: query
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Matching events
+
+  /api/events/league/{league}:
+    get:
+      tags: [Events]
+      summary: Filter matches by league name
+      parameters:
+        - in: path
+          name: league
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: League events
+
+  /api/events/stats:
+    get:
+      tags: [Events]
+      summary: Retrieve aggregate event and ticket statistics
+      responses:
+        '200':
+          description: Public statistics summary
+
+  /api/events/{id}:
+    get:
+      tags: [Events]
+      summary: Retrieve match event details by ID
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: integer
+            format: int64
+      responses:
+        '200':
+          description: Event detail
+        '404':
+          description: Event not found
+    put:
+      tags: [Events]
+      summary: Update an existing match event (ADMIN)
+      security:
+        - bearerAuth: []
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: integer
+            format: int64
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/EventPayload'
+      responses:
+        '200':
+          description: Event updated
+        '403':
+          description: Requires ADMIN role
+    delete:
+      tags: [Events]
+      summary: Delete a match event (ADMIN)
+      security:
+        - bearerAuth: []
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: integer
+            format: int64
+      responses:
+        '200':
+          description: Event deleted
+        '403':
+          description: Requires ADMIN role
+
+  /api/leagues:
+    get:
+      tags: [Leagues]
+      summary: List all football leagues
+      responses:
+        '200':
+          description: Array of leagues
+    post:
+      tags: [Leagues]
+      summary: Create a league (ADMIN)
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LeaguePayload'
+      responses:
+        '200':
+          description: League created
+
+  /api/leagues/active:
+    get:
+      tags: [Leagues]
+      summary: List active leagues
+      responses:
+        '200':
+          description: Active leagues
+
+  /api/leagues/{id}:
+    get:
+      tags: [Leagues]
+      summary: Get league by ID
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: integer
+            format: int64
+      responses:
+        '200':
+          description: League details
+    put:
+      tags: [Leagues]
+      summary: Update league (ADMIN)
+      security:
+        - bearerAuth: []
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: integer
+            format: int64
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LeaguePayload'
+      responses:
+        '200':
+          description: League updated
+    delete:
+      tags: [Leagues]
+      summary: Delete league (ADMIN)
+      security:
+        - bearerAuth: []
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: integer
+            format: int64
+      responses:
+        '200':
+          description: League deleted
+
+  /api/bookings:
+    post:
+      tags: [Bookings]
+      summary: Reserve tickets with PESSIMISTIC_WRITE seat locking and initiate Midtrans Snap token
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateBookingRequest'
+      responses:
+        '200':
+          description: Booking created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BookingResponse'
+        '400':
+          description: Insufficient seats or invalid quantity
+
+  /api/bookings/my-bookings:
+    get:
+      tags: [Bookings]
+      summary: List bookings owned by the authenticated user
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: User booking history
+
+  /api/bookings/{bookingId}/cancel:
+    post:
+      tags: [Bookings]
+      summary: Cancel a booking and restore reserved seat inventory atomically
+      security:
+        - bearerAuth: []
+      parameters:
+        - in: path
+          name: bookingId
+          required: true
+          schema:
+            type: integer
+            format: int64
+      responses:
+        '200':
+          description: Booking cancelled and seats restored
+        '403':
+          description: Forbidden for non-owner users
+
+  /api/bookings/{bookingId}/confirm:
+    post:
+      tags: [Bookings]
+      summary: Confirm a counter/manual booking (ADMIN or CASHIER)
+      security:
+        - bearerAuth: []
+      parameters:
+        - in: path
+          name: bookingId
+          required: true
+          schema:
+            type: integer
+            format: int64
+      responses:
+        '200':
+          description: Booking confirmed
+        '403':
+          description: Requires CASHIER or ADMIN role
+
+  /api/bookings/{bookingReference}/qr:
+    get:
+      tags: [Bookings]
+      summary: Download server-generated ISO/IEC 18004 PNG QR pass (owner or staff)
+      security:
+        - bearerAuth: []
+      parameters:
+        - in: path
+          name: bookingReference
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: QR code PNG image
+          content:
+            image/png:
+              schema:
+                type: string
+                format: binary
+        '403':
+          description: Forbidden
+        '404':
+          description: Booking not found
+
+  /api/payments/client-key:
+    get:
+      tags: [Payments]
+      summary: Fetch public Midtrans Snap client key and environment flag
+      responses:
+        '200':
+          description: Client key and snap.js environment metadata
+
+  /api/payments/notification:
+    post:
+      tags: [Payments]
+      summary: Midtrans Snap server-to-server webhook with SHA-512 signature & gross_amount verification
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/MidtransWebhookPayload'
+      responses:
+        '200':
+          description: Notification verified and processed
+        '403':
+          description: Invalid signature or mismatched amount
+
+  /api/payments/status/{bookingReference}:
+    get:
+      tags: [Payments]
+      summary: Query payment status for a booking reference
+      security:
+        - bearerAuth: []
+      parameters:
+        - in: path
+          name: bookingReference
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Current payment status
+
+  /api/payments/sync-status/{orderId}:
+    post:
+      tags: [Payments]
+      summary: Trigger server-side payment verification against Midtrans API
+      security:
+        - bearerAuth: []
+      parameters:
+        - in: path
+          name: orderId
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Payment status synchronized
+
+  /api/profile:
+    get:
+      tags: [Profile]
+      summary: Fetch current user profile
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: Profile details
+    put:
+      tags: [Profile]
+      summary: Update current user profile
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: Profile updated
+
+  /api/profile/change-password:
+    post:
+      tags: [Profile]
+      summary: Change current user password with strong password policy enforcement
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: Password updated
+
+  /api/profile/stats:
+    get:
+      tags: [Profile]
+      summary: Fetch booking and spending stats for current user
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: Personal account metrics
+
+  /api/wishlist/my-wishlist:
+    get:
+      tags: [Wishlist]
+      summary: List matches saved to authenticated user's wishlist
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: Saved wishlist items
+
+  /api/wishlist/add:
+    post:
+      tags: [Wishlist]
+      summary: Add a match event to wishlist
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: Added to wishlist
+
+  /api/wishlist/remove/{eventId}:
+    delete:
+      tags: [Wishlist]
+      summary: Remove a match event from wishlist
+      security:
+        - bearerAuth: []
+      parameters:
+        - in: path
+          name: eventId
+          required: true
+          schema:
+            type: integer
+            format: int64
+      responses:
+        '200':
+          description: Removed from wishlist
+
+  /api/cashier/dashboard/bookings:
+    get:
+      tags: [Cashier]
+      summary: List bookings for counter desk verification (CASHIER / ADMIN)
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: List of bookings
+
+  /api/cashier/dashboard/bookings/{bookingReference}:
+    get:
+      tags: [Cashier]
+      summary: Look up a booking by reference code (CASHIER / ADMIN)
+      security:
+        - bearerAuth: []
+      parameters:
+        - in: path
+          name: bookingReference
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Booking details
+
+  /api/admin/stats:
+    get:
+      tags: [Admin]
+      summary: Platform-wide revenue, user, and booking analytics (ADMIN)
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: Admin KPI overview
+
+  /api/admin/users:
+    get:
+      tags: [Admin]
+      summary: List all registered users (ADMIN)
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: Users list
+
+  /api/admin/users/{id}:
+    delete:
+      tags: [Admin]
+      summary: Delete a user account (ADMIN)
+      security:
+        - bearerAuth: []
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: integer
+            format: int64
+      responses:
+        '200':
+          description: User deleted
+
+  /api/admin/bookings:
+    get:
+      tags: [Admin]
+      summary: List all bookings across the platform (ADMIN)
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: All bookings
+
+  /api/admin/audit-logs:
+    get:
+      tags: [Admin]
+      summary: Inspect security and operational audit events (ADMIN)
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: Audit log entries
+
+  /api/about/stats:
+    get:
+      tags: [About]
+      summary: Public platform summary stats
+      responses:
+        '200':
+          description: Platform stats
