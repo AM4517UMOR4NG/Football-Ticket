@@ -3,8 +3,10 @@ package com.example.ticketbooking.service;
 import com.example.ticketbooking.dto.EventDTO;
 import com.example.ticketbooking.entity.Event;
 import com.example.ticketbooking.entity.League;
+import com.example.ticketbooking.exception.ResourceNotFoundException;
 import com.example.ticketbooking.repository.EventRepository;
 import com.example.ticketbooking.repository.LeagueRepository;
+import com.example.ticketbooking.repository.WishlistRepository;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -18,10 +20,13 @@ import java.util.stream.Collectors;
 public class EventServiceImpl implements EventService {
     private final EventRepository eventRepository;
     private final LeagueRepository leagueRepository;
+    private final WishlistRepository wishlistRepository;
 
-    public EventServiceImpl(EventRepository eventRepository, LeagueRepository leagueRepository) {
+    public EventServiceImpl(EventRepository eventRepository, LeagueRepository leagueRepository,
+            WishlistRepository wishlistRepository) {
         this.eventRepository = eventRepository;
         this.leagueRepository = leagueRepository;
+        this.wishlistRepository = wishlistRepository;
     }
 
     @Override
@@ -75,7 +80,7 @@ public class EventServiceImpl implements EventService {
     @Transactional(readOnly = true)
     public EventDTO getEventById(Long id) {
         Event event = eventRepository.findByIdWithLeague(id)
-                .orElseThrow(() -> new RuntimeException("Event not found"));
+                .orElseThrow(() -> new ResourceNotFoundException("Event not found"));
         return mapToDTO(event);
     }
 
@@ -109,7 +114,7 @@ public class EventServiceImpl implements EventService {
         validateEventDTO(eventDTO);
 
         Event event = eventRepository.findByIdForUpdate(id)
-                .orElseThrow(() -> new IllegalArgumentException("Event not found"));
+                .orElseThrow(() -> new ResourceNotFoundException("Event not found"));
 
         int bookedSeats = Math.max(0, event.getTotalSeats() - event.getAvailableSeats());
         if (eventDTO.totalSeats() < bookedSeats) {
@@ -144,8 +149,10 @@ public class EventServiceImpl implements EventService {
     @Transactional
     public void deleteEvent(Long id) {
         if (!eventRepository.existsById(id)) {
-            throw new IllegalArgumentException("Event not found");
+            throw new ResourceNotFoundException("Event not found");
         }
+        wishlistRepository.deleteByEvent_Id(id);
+        wishlistRepository.flush();
         eventRepository.deleteById(id);
     }
 
