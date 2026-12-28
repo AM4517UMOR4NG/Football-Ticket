@@ -211,8 +211,10 @@ function initializePrint() {
     document.body.appendChild(printButton);
 }
 
-function copySection(sectionId) {
-    const section = document.getElementById(sectionId);
+function copySection(sectionOrId) {
+    const section = typeof sectionOrId === 'string'
+        ? document.getElementById(sectionOrId)
+        : sectionOrId;
     if (!section) return;
     const text = section.textContent || section.innerText || '';
     navigator.clipboard.writeText(text).then(() => {
@@ -277,12 +279,7 @@ function addSectionCopyButtons() {
         btn.innerHTML = '<i class="fas fa-copy text-sm"></i>';
         btn.title = 'Copy section';
         btn.addEventListener('click', () => {
-            if (!section.id) {
-                // if no id, temporarily copy content
-                copySection(section.id || '');
-            } else {
-                copySection(section.id);
-            }
+            copySection(section.id ? section.id : section);
         });
         heading.appendChild(btn);
     });
