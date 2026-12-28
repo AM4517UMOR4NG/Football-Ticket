@@ -767,6 +767,35 @@ paths:
         '200':
           description: Booking details
 
+  /api/cashier/dashboard/check-in:
+    post:
+      tags: [Cashier]
+      summary: Verify HMAC-signed QR pass or booking reference and check in attendee (anti-double-entry)
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                qrPayload:
+                  type: string
+                  example: "FOOTBALLTIX|REF:BK1735400000-ABC123|EVENT:1|QTY:2|STATUS:CONFIRMED|SIG:..."
+                bookingReference:
+                  type: string
+                  example: "BK1735400000-ABC123"
+      responses:
+        '200':
+          description: Entry granted and booking marked COMPLETED with checkedInAt/checkedInBy
+        '400':
+          description: Invalid or tampered QR HMAC signature
+        '404':
+          description: Booking not found
+        '409':
+          description: Ticket already checked in, unpaid PENDING, or CANCELLED
+
   /api/admin/stats:
     get:
       tags: [Admin]

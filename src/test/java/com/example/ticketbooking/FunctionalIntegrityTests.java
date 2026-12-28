@@ -447,6 +447,163 @@ class FunctionalIntegrityTests {
                 .andExpect(status().isNotFound());
     }
 
+    @Test
+    void gateQrCheckInVerifiesHmacPreventsDoubleEntryAndHandlesConcurrency() throws Exception {
+        User fan = registerAndFetchUser("gatefan", "Strong#Pass92");
+        String fanToken = loginAndGetToken(fan.getUsername(), "Strong#Pass92");
+        String cashierToken = loginAndGetToken("cashier1", "Alogo.situ24");
+
+        Event event = eventRepository.findAll().stream()
+                .filter(e -> e.getStatus() == Event.EventStatus.ACTIVE
+                        && e.getEventDate().isAfter(LocalDateTime.now())
+                        && e.getAvailableSeats() >= 4)
+                .findFirst()
+                .orElseThrow();
+
+        MvcResult createRes = mockMvc.perform(post("/api/bookings")
+                        .header("Authorization", "Bearer " + fanToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of("eventId", event.getId(), "numberOfTickets", 2))))
+                .andExpect(status().isOk())
+                .andReturn();
+
+        JsonNode createdJson = objectMapper.readTree(createRes.getResponse().getContentAsString());
+        long bookingId = createdJson.get("id").asLong();
+        String bookingRef = createdJson.get("bookingReference").asText();
+
+        // Unpaid PENDING booking must be rejected at gate (409 Conflict)
+        mockMvc.perform(post("/api/cashier/dashboard/check-in")
+                        .header("Authorization", "Bearer " + cashierToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of("bookingReference", bookingRef))))
+                .andExpect(status().isConflict());
+
+        // Confirm booking as cashier and retrieve real HMAC-signed QR payload via ZXing
+        mockMvc.perform(post("/api/bookings/" + bookingId + "/confirm")
+                        .header("Authorization", "Bearer " + cashierToken))
+                .andExpect(status().isOk());
+
+        MvcResult qrRes = mockMvc.perform(get("/api/bookings/" + bookingRef + "/qr")
+                        .header("Authorization", "Bearer " + fanToken))
+                .andExpect(status().isOk())
+                .andReturn();
+
+        BufferedImage img = ImageIO.read(new ByteArrayInputStream(qrRes.getResponse().getContentAsByteArray()));
+        Result decoded = new MultiFormatReader()
+                .decode(new BinaryBitmap(new HybridBinarizer(new BufferedImageLuminanceSource(img))));
+        String signedPayload = decoded.getText();
+
+        // Regular USER cannot invoke gate check-in (403 Forbidden)
+        mockMvc.perform(post("/api/cashier/dashboard/check-in")
+                        .header("Authorization", "Bearer " + fanToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of("qrPayload", signedPayload))))
+                .andExpect(status().isForbidden());
+
+        // Tampered QR payload must be rejected with 400 Bad Request
+        mockMvc.perform(post("/api/cashier/dashboard/check-in")
+                        .header("Authorization", "Bearer " + cashierToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of(
+                                "qrPayload", signedPayload.replace("QTY:2", "QTY:9")))))
+                .andExpect(status().isBadRequest());
+
+        // Unknown booking reference returns 404 Not Found
+        mockMvc.perform(post("/api/cashier/dashboard/check-in")
+                        .header("Authorization", "Bearer " + cashierToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of("bookingReference", "BK-NONEXISTENT-9999"))))
+                .andExpect(status().isNotFound());
+
+        // First valid gate scan admits the attendee and stamps audit fields
+        mockMvc.perform(post("/api/cashier/dashboard/check-in")
+                        .header("Authorization", "Bearer " + cashierToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of("qrPayload", signedPayload))))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.bookingReference").value(bookingRef))
+                .andExpect(jsonPath("$.status").value("COMPLETED"))
+                .andExpect(jsonPath("$.signatureVerified").value(true))
+                .andExpect(jsonPath("$.checkedInBy").value("cashier1"))
+                .andExpect(jsonPath("$.checkedInAt").isNotEmpty());
+
+        // Second scan of the same ticket must be rejected (409 Conflict)
+        mockMvc.perform(post("/api/cashier/dashboard/check-in")
+                        .header("Authorization", "Bearer " + cashierToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of("qrPayload", signedPayload))))
+                .andExpect(status().isConflict());
+
+        // Already checked-in ticket cannot be cancelled afterward (400 Bad Request)
+        mockMvc.perform(post("/api/bookings/" + bookingId + "/cancel")
+                        .header("Authorization", "Bearer " + fanToken))
+                .andExpect(status().isBadRequest());
+
+        // Cashier booking lookup reflects COMPLETED + checkedInAt + checkedInBy
+        mockMvc.perform(get("/api/cashier/dashboard/bookings/" + bookingRef)
+                        .header("Authorization", "Bearer " + cashierToken))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("COMPLETED"))
+                .andExpect(jsonPath("$.checkedInBy").value("cashier1"))
+                .andExpect(jsonPath("$.checkedInAt").isNotEmpty());
+
+        // Concurrent double-scan race test: only 1 of 4 simultaneous gate scanners may succeed
+        MvcResult createRes2 = mockMvc.perform(post("/api/bookings")
+                        .header("Authorization", "Bearer " + fanToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of("eventId", event.getId(), "numberOfTickets", 1))))
+                .andExpect(status().isOk())
+                .andReturn();
+        JsonNode createdJson2 = objectMapper.readTree(createRes2.getResponse().getContentAsString());
+        long bookingId2 = createdJson2.get("id").asLong();
+        String bookingRef2 = createdJson2.get("bookingReference").asText();
+
+        mockMvc.perform(post("/api/bookings/" + bookingId2 + "/confirm")
+                        .header("Authorization", "Bearer " + cashierToken))
+                .andExpect(status().isOk());
+
+        Booking confirmedBooking2 = bookingRepository.findByBookingReference(bookingRef2).orElseThrow();
+        String signedPayload2 = qrCodeService.buildTicketPayload(confirmedBooking2);
+
+        int scanners = 4;
+        ExecutorService executor = Executors.newFixedThreadPool(scanners);
+        CountDownLatch ready = new CountDownLatch(scanners);
+        CountDownLatch start = new CountDownLatch(1);
+        AtomicInteger admitted = new AtomicInteger(0);
+        AtomicInteger rejected = new AtomicInteger(0);
+
+        List<Future<?>> futures = new ArrayList<>();
+        for (int i = 0; i < scanners; i++) {
+            futures.add(executor.submit(() -> {
+                ready.countDown();
+                try {
+                    start.await(5, TimeUnit.SECONDS);
+                    bookingService.checkInTicket(signedPayload2, null, "cashier1");
+                    admitted.incrementAndGet();
+                } catch (IllegalStateException ex) {
+                    rejected.incrementAndGet();
+                } catch (Exception ex) {
+                    throw new RuntimeException(ex);
+                }
+            }));
+        }
+
+        assertThat(ready.await(5, TimeUnit.SECONDS)).isTrue();
+        start.countDown();
+        for (Future<?> f : futures) {
+            f.get(15, TimeUnit.SECONDS);
+        }
+        executor.shutdownNow();
+
+        assertThat(admitted.get()).isEqualTo(1);
+        assertThat(rejected.get()).isEqualTo(scanners - 1);
+
+        Booking afterRace = bookingRepository.findByBookingReference(bookingRef2).orElseThrow();
+        assertThat(afterRace.getStatus()).isEqualTo(Booking.BookingStatus.COMPLETED);
+        assertThat(afterRace.getCheckedInBy()).isEqualTo("cashier1");
+        assertThat(afterRace.getCheckedInAt()).isNotNull();
+    }
+
     private User registerAndFetchUser(String prefix, String password) throws Exception {
         String suffix = UUID.randomUUID().toString().substring(0, 6);
         String username = prefix + "_" + suffix;

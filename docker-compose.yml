@@ -1,12 +1,38 @@
 services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: footballtix-postgres
+    environment:
+      POSTGRES_DB: "${POSTGRES_DB:-footballtix}"
+      POSTGRES_USER: "${POSTGRES_USER:-footballtix}"
+      # Override POSTGRES_PASSWORD outside local development
+      POSTGRES_PASSWORD: "${POSTGRES_PASSWORD:-footballtix}"
+    ports:
+      - "${POSTGRES_PORT:-5432}:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-footballtix} -d ${POSTGRES_DB:-footballtix}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    restart: unless-stopped
+
   footballtix:
     build:
       context: .
       dockerfile: Dockerfile
     container_name: footballtix-app
+    depends_on:
+      postgres:
+        condition: service_healthy
     ports:
       - "${PORT:-8080}:8080"
     environment:
+      SPRING_PROFILES_ACTIVE: "${SPRING_PROFILES_ACTIVE:-postgres}"
+      SPRING_DATASOURCE_URL: "jdbc:postgresql://postgres:5432/${POSTGRES_DB:-footballtix}"
+      SPRING_DATASOURCE_USERNAME: "${POSTGRES_USER:-footballtix}"
+      SPRING_DATASOURCE_PASSWORD: "${POSTGRES_PASSWORD:-footballtix}"
       APP_BASE_URL: "${APP_BASE_URL:-http://localhost:8080}"
       # Leave empty in local dev to generate an ephemeral SecureRandom 512-bit key; set a >=64-char secret in production
       JWT_SECRET: "${JWT_SECRET:-}"
@@ -21,3 +47,6 @@ services:
       PAYMENT_ALLOW_SIMULATION: "${PAYMENT_ALLOW_SIMULATION:-false}"
       TRUST_PROXY_HEADERS: "${TRUST_PROXY_HEADERS:-false}"
     restart: unless-stopped
+
+volumes:
+  pgdata:

@@ -13,7 +13,7 @@
 
     <groupId>com.example</groupId>
     <artifactId>ticket-booking</artifactId>
-    <version>1.1.0</version>
+    <version>1.2.0</version>
     <name>FootballTix</name>
     <description>Football match ticketing platform built with Spring Boot 3, Java 17, JPA row locking, Midtrans Snap, and ZXing QR passes.</description>
     <url>https://github.com/AM4517UMOR4NG/Football-Ticket</url>
@@ -69,11 +69,26 @@
             <artifactId>spring-boot-starter-validation</artifactId>
         </dependency>
 
-        <!-- H2 Database -->
+        <!-- Databases (H2 for local dev/tests, PostgreSQL for Docker/production) -->
         <dependency>
             <groupId>com.h2database</groupId>
             <artifactId>h2</artifactId>
             <scope>runtime</scope>
+        </dependency>
+        <dependency>
+            <groupId>org.postgresql</groupId>
+            <artifactId>postgresql</artifactId>
+            <scope>runtime</scope>
+        </dependency>
+
+        <!-- Flyway Schema Migrations -->
+        <dependency>
+            <groupId>org.flywaydb</groupId>
+            <artifactId>flyway-core</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>org.flywaydb</groupId>
+            <artifactId>flyway-database-postgresql</artifactId>
         </dependency>
 
         <!-- Lombok -->

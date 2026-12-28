@@ -9,6 +9,7 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 
 @RestController
@@ -25,39 +26,28 @@ public class AboutController {
     public ResponseEntity<Map<String, Object>> getCompanyStats() {
         try {
             Map<String, Object> stats = new HashMap<>();
-
-            // Get basic statistics
             stats.put("totalEvents", eventService.getAllEvents().size());
             stats.put("totalLeagues", leagueService.getAllLeagues().size());
             stats.put("activeLeagues", leagueService.getActiveLeagues().size());
 
-            // Company information
-            Map<String, Object> companyInfo = new HashMap<>();
-            companyInfo.put("name", "FootballTix");
-            companyInfo.put("founded", "2023");
-            companyInfo.put("headquarters", "Indonesia, West Papua");
-            companyInfo.put("mission", "To provide the best football ticketing experience worldwide");
-            companyInfo.put("vision", "To become the leading platform for football fans globally");
+            stats.put("companyInfo", Map.of(
+                    "name", "FootballTix",
+                    "founded", "2024",
+                    "headquarters", "Jakarta, Indonesia",
+                    "mission", "Deliver fast, transparent, and tamper-resistant ticketing for football supporters.",
+                    "vision", "Make every matchday check-in seamless from online checkout to stadium gate."));
 
-            stats.put("companyInfo", companyInfo);
+            stats.put("contactInfo", Map.of(
+                    "email", "support@footballtix.com",
+                    "phone", "+62 21 5550 1928",
+                    "address", "Jl. Jenderal Sudirman Kav. 52, Jakarta",
+                    "website", "footballtix.com"));
 
-            // Contact information
-            Map<String, Object> contactInfo = new HashMap<>();
-            contactInfo.put("email", "support@footballtix.com");
-            contactInfo.put("phone", "+44 123 456 7890");
-            contactInfo.put("address", "123 Stadium Street, London, UK");
-            contactInfo.put("website", "www.footballtix.com");
-
-            stats.put("contactInfo", contactInfo);
-
-            // Social media
-            Map<String, Object> socialMedia = new HashMap<>();
-            socialMedia.put("facebook", "facebook.com/footballtix");
-            socialMedia.put("twitter", "twitter.com/footballtix");
-            socialMedia.put("instagram", "instagram.com/footballtix");
-            socialMedia.put("linkedin", "linkedin.com/company/footballtix");
-
-            stats.put("socialMedia", socialMedia);
+            stats.put("socialMedia", Map.of(
+                    "github", "github.com/AM4517UMOR4NG/Football-Ticket",
+                    "twitter", "twitter.com/footballtix",
+                    "instagram", "instagram.com/footballtix",
+                    "linkedin", "linkedin.com/company/footballtix"));
 
             return ResponseEntity.ok(stats);
         } catch (Exception e) {
@@ -69,43 +59,31 @@ public class AboutController {
     @GetMapping("/team")
     public ResponseEntity<Map<String, Object>> getTeamInfo() {
         try {
-            Map<String, Object> teamInfo = new HashMap<>();
+            List<Map<String, Object>> team = List.of(
+                    Map.of(
+                            "name", "Alogo Situmorang",
+                            "position", "Founder & Lead Backend Engineer",
+                            "bio", "Architects the Spring Boot ticketing engine, concurrency controls, and payment verification pipeline.",
+                            "image", ""),
+                    Map.of(
+                            "name", "Daniel Pratama",
+                            "position", "Platform & Security Engineer",
+                            "bio", "Focuses on JWT session hardening, HMAC QR validation, and container security.",
+                            "image", ""),
+                    Map.of(
+                            "name", "Nadia Kusuma",
+                            "position", "Head of Matchday Operations",
+                            "bio", "Leads stadium gate onboarding, box-office workflows, and league partner coordination.",
+                            "image", ""),
+                    Map.of(
+                            "name", "Rafi Santoso",
+                            "position", "Frontend & Product Designer",
+                            "bio", "Designs fast, accessible match catalogs and real-time cashier check-in interfaces.",
+                            "image", ""));
 
-            // Team members
-            java.util.List<Map<String, Object>> team = new java.util.ArrayList<>();
-
-            Map<String, Object> member1 = new HashMap<>();
-            member1.put("name", "Aek Situmorang");
-            member1.put("position", "CEO & Founder");
-            member1.put("bio", "Former professional footballer (da goat)");
-            member1.put("image", "");
-            team.add(member1);
-
-            Map<String, Object> member2 = new HashMap<>();
-            member2.put("name", "Johnson Mobile Leged");
-            member2.put("position", "CTO");
-            member2.put("bio", "Technology expert with deep knowledge in e-commerce and ticketing systems");
-            member2.put("image", "/images/team/johnson ml.jpg");
-            team.add(member2);
-
-            Map<String, Object> member3 = new HashMap<>();
-            member3.put("name", "Siuu Brown");
-            member3.put("position", "Head of Operations");
-            member3.put("bio", "Operations specialist with extensive experience in event management");
-            member3.put("image", "/images/team/siuubrown.jpg");
-            team.add(member3);
-
-            Map<String, Object> member4 = new HashMap<>();
-            member4.put("name", "Emma Waduh");
-            member4.put("position", "Head of Customer Success");
-            member4.put("bio", "Customer experience expert dedicated to ensuring fan satisfaction");
-            member4.put("image", "/images/team/emma-waduh.jpg");
-            team.add(member4);
-
-            teamInfo.put("team", team);
-            teamInfo.put("totalMembers", team.size());
-
-            return ResponseEntity.ok(teamInfo);
+            return ResponseEntity.ok(Map.of(
+                    "team", team,
+                    "totalMembers", team.size()));
         } catch (Exception e) {
             logger.error("Error fetching team info: {}", e.getMessage());
             return ResponseEntity.internalServerError().build();
@@ -115,37 +93,25 @@ public class AboutController {
     @GetMapping("/values")
     public ResponseEntity<Map<String, Object>> getCompanyValues() {
         try {
-            Map<String, Object> values = new HashMap<>();
+            List<Map<String, Object>> companyValues = List.of(
+                    Map.of(
+                            "title", "Supporter First",
+                            "description", "Clear pricing, instant digital passes, and reliable checkout on high-demand matchdays.",
+                            "icon", "heart"),
+                    Map.of(
+                            "title", "Engineering Rigor",
+                            "description", "Row-level seat locking and verified webhooks prevent overselling and payment tampering.",
+                            "icon", "lightbulb"),
+                    Map.of(
+                            "title", "Security by Default",
+                            "description", "Role-isolated APIs, signed QR passes, and zero hardcoded production secrets.",
+                            "icon", "shield"),
+                    Map.of(
+                            "title", "Operational Speed",
+                            "description", "Sub-second gate QR validation keeps stadium turnstiles moving before kick-off.",
+                            "icon", "star"));
 
-            java.util.List<Map<String, Object>> companyValues = new java.util.ArrayList<>();
-
-            Map<String, Object> value1 = new HashMap<>();
-            value1.put("title", "Fan First");
-            value1.put("description", "We prioritize the fan experience above everything else");
-            value1.put("icon", "heart");
-            companyValues.add(value1);
-
-            Map<String, Object> value2 = new HashMap<>();
-            value2.put("title", "Innovation");
-            value2.put("description", "Constantly improving our platform with cutting-edge technology");
-            value2.put("icon", "lightbulb");
-            companyValues.add(value2);
-
-            Map<String, Object> value3 = new HashMap<>();
-            value3.put("title", "Integrity");
-            value3.put("description", "Transparent and honest in all our dealings");
-            value3.put("icon", "shield");
-            companyValues.add(value3);
-
-            Map<String, Object> value4 = new HashMap<>();
-            value4.put("title", "Excellence");
-            value4.put("description", "Striving for excellence in every aspect of our service");
-            value4.put("icon", "star");
-            companyValues.add(value4);
-
-            values.put("values", companyValues);
-
-            return ResponseEntity.ok(values);
+            return ResponseEntity.ok(Map.of("values", companyValues));
         } catch (Exception e) {
             logger.error("Error fetching company values: {}", e.getMessage());
             return ResponseEntity.internalServerError().build();

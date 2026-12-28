@@ -42,10 +42,11 @@
 
 - **Concurrency-Safe Seat Inventory**: JPA `PESSIMISTIC_WRITE` row locks (`EventRepository.findByIdForUpdate`) prevent seat overselling during concurrent purchases. Per-user pending caps (`429`) and a scheduled expiration sweep (`BookingService.expireStalePendingBookings`) prevent unpaid seat hoarding.
 - **Verified Midtrans Snap Checkout**: Server-to-server webhook handling (`POST /api/payments/notification`) validates constant-time SHA-512 signatures (`MessageDigest.isEqual`), checks exact `gross_amount` equality, and ignores late updates on terminal (`CANCELLED` / `COMPLETED`) bookings.
-- **HMAC-Signed QR Entry Passes**: Google ZXing generates ISO/IEC 18004 PNG passes (`GET /api/bookings/{bookingReference}/qr`) exclusively for `CONFIRMED` or `COMPLETED` bookings, scoped to the ticket owner or staff and authenticated with a domain-derived HMAC-SHA256 signature.
+- **HMAC-Signed QR Passes & Gate Check-In**: Google ZXing generates ISO/IEC 18004 PNG passes (`GET /api/bookings/{bookingReference}/qr`) exclusively for `CONFIRMED` or `COMPLETED` bookings with domain-derived HMAC-SHA256 signatures. At the stadium gate, `POST /api/cashier/dashboard/check-in` verifies signatures, locks the booking row (`PESSIMISTIC_WRITE`), stamps `checkedInAt` / `checkedInBy`, and blocks double-entry replays (`409 Conflict`).
+- **PostgreSQL 16 + Flyway Schema Migrations**: Deterministic SQL migrations (`src/main/resources/db/migration/V1__init_schema.sql`) run on startup and are strictly enforced by `spring.jpa.hibernate.ddl-auto=validate` on both H2 (local/CI) and PostgreSQL 16 (`postgres` / `prod` profiles and Docker Compose).
 - **Stateless Auth with Active Revocation**: HS512 JWTs with `User.tokenVersion` (immediately revoking old tokens on password change), global admin `force-logout-all`, and hardened Google OAuth2 sign-in (`emailVerified` enforcement plus protection against pre-account takeover and staff auto-linking).
 - **Production-Safe Defaults**: H2 console disabled by default (`H2_CONSOLE_ENABLED=false`), dev account seeding locked out in `prod`, fail-fast `JWT_SECRET` validation in `prod`, ephemeral 512-bit `SecureRandom` dev signing keys, and strict HTTP security headers (`CSP`, `HSTS`, `Permissions-Policy`, `X-Frame-Options`).
-- **Static Frontend**: 21 responsive HTML5 pages with Tailwind CSS and modular ES6+ JavaScript, XSS-safe DOM rendering, and automated JS syntax validation in CI.
+- **Lean Static Frontend**: 21 responsive HTML5 pages with Tailwind CSS and compact vanilla ES6+ modules built around shared utilities in `layout.js`, XSS-safe DOM rendering, and automated JS syntax checks in CI.
 
 ---
 
@@ -58,7 +59,7 @@
 | Role | Capabilities | Pages |
 | --- | --- | --- |
 | **`USER`** | Search fixtures across 6 seeded leagues, manage wishlist, reserve and cancel tickets, pay via Midtrans Snap, download HMAC-signed QR passes, manage profile and password | `index.html`, `events.html`, `bookings.html`, `profile.html` |
-| **`CASHIER`** | Look up reservations by booking reference, filter by status, verify matchday QR passes, and confirm counter payments | `cashier-dashboard.html` |
+| **`CASHIER`** | Look up reservations by booking reference, filter by status, confirm counter payments, and verify HMAC-signed matchday QR passes at the gate with anti-double-entry locking | `cashier-dashboard.html` |
 | **`ADMIN`** | Match and league CRUD, revenue and booking stats, user management, live security audit logs, maintenance mode (`503`), and global JWT revocation | `admin-dashboard.html`, `admin-profile.html` |
 
 ---
@@ -72,20 +73,21 @@ flowchart LR
     UI["Web UI (HTML5 / Tailwind / ES6+)"] --> SEC["Spring Security (CORS + RateLimitFilter + JwtAuthFilter)"]
     SEC --> CTRL["REST Controllers (Auth, Events, Leagues, Bookings, Payments, Admin, Cashier)"]
     CTRL --> SVC["Services (Booking, Midtrans, ZXing QR, User, Event, Wishlist)"]
-    SVC --> DB[("H2 / JPA Store (PESSIMISTIC_WRITE Row Locks)")]
+    SVC --> DB[("PostgreSQL 16 / H2 + Flyway (PESSIMISTIC_WRITE Locks)")]
     SVC --> MID["Midtrans Snap API & Signed Webhooks"]
     SVC --> OAUTH["Google OAuth2 Token Verifier"]
-    SVC --> QR["ZXing PNG QR + HMAC-SHA256 Signer"]
+    SVC --> QR["ZXing PNG QR + HMAC-SHA256 Signer & Gate Verifier"]
 ```
 
-### Ticket Booking, Payment, and QR Flow
+### Ticket Booking, Payment, and Gate Check-In Flow
 
 ```mermaid
 sequenceDiagram
     autonumber
     actor Fan as Fan (USER)
-    participant API as Booking & Payment API
-    participant DB as JPA / H2 (PESSIMISTIC_WRITE)
+    actor Gate as Gate Staff (CASHIER)
+    participant API as Booking, Payment & Gate API
+    participant DB as PostgreSQL / H2 (PESSIMISTIC_WRITE)
     participant Midtrans as Midtrans Snap
     participant ZXing as ZXing QR Service
 
@@ -106,6 +108,12 @@ sequenceDiagram
     API->>API: Verify owner/staff & CONFIRMED status
     API->>ZXing: Sign payload (HMAC-SHA256) & render PNG QR
     ZXing-->>Fan: 200 OK (image/png)
+
+    Gate->>API: POST /api/cashier/dashboard/check-in (qrPayload)
+    API->>ZXing: Verify HMAC-SHA256 signature & extract REF
+    API->>DB: Lock booking row FOR UPDATE, require CONFIRMED -> mark COMPLETED
+    DB-->>API: Persist checkedInAt & checkedInBy (replays -> 409 Conflict)
+    API-->>Gate: 200 OK (entry receipt)
 ```
 
 For rationale behind concurrency locking, token revocation, and webhook handling, see the [Architecture Decision Records](docs/adr/README.md).
@@ -119,15 +127,15 @@ For rationale behind concurrency locking, token revocation, and webhook handling
 | **Backend** | Java 17, Spring Boot 3.4.5, Spring Web, Spring Data JPA, Spring Security, Bean Validation |
 | **Authentication** | JJWT 0.11.5 (HS512), Google API Client 2.2.0 (`emailVerified` check), BCrypt |
 | **Payments & QR** | Midtrans Java Library 3.2.1 (Snap), Google ZXing Core & JavaSE 3.5.3 |
-| **Database** | H2 (`mem:testdb` default for local dev; PostgreSQL recommended for production) |
+| **Database & Migrations** | PostgreSQL 16 (`postgres`/`prod` profiles), H2 (`mem:testdb` for local/CI), Flyway (`V1__init_schema.sql`), Hibernate `ddl-auto=validate` |
 | **Frontend** | Static HTML5 (21 pages), Tailwind CSS, Barlow & Barlow Condensed, Vanilla ES6+ |
-| **DevOps & CI** | Multi-stage non-root Docker (Eclipse Temurin 17 Alpine), Docker Compose, Makefile, GitHub Actions CI |
+| **DevOps & CI** | Multi-stage non-root Docker (Eclipse Temurin 17 Alpine), Docker Compose (App + PostgreSQL 16), Makefile, GitHub Actions CI |
 
 ---
 
 ## Quick Start
 
-### Option 1: Docker Compose
+### Option 1: Docker Compose (App + PostgreSQL 16)
 
 ```bash
 git clone https://github.com/AM4517UMOR4NG/Football-Ticket.git
@@ -135,7 +143,7 @@ cd Football-Ticket
 docker compose up --build
 ```
 
-Open [http://localhost:8080](http://localhost:8080) once the container healthcheck reports healthy.
+This starts PostgreSQL 16 (`postgres:16-alpine`), runs Flyway migrations automatically, validates the JPA schema, and exposes the app at [http://localhost:8080](http://localhost:8080).
 
 ### Option 2: Maven Wrapper (Local JDK 17+)
 
@@ -171,6 +179,10 @@ See [`.env.example`](.env.example) for the complete template and [`docs/DEPLOYME
 
 | Variable | Description | Local Default |
 | --- | --- | --- |
+| `SPRING_PROFILES_ACTIVE` | Active profile (empty for H2, `postgres` for Docker Compose, `prod` for production) | Empty (H2) / `postgres` (`docker-compose.yml`) |
+| `SPRING_DATASOURCE_URL` | PostgreSQL JDBC URL (used in `postgres` and `prod` profiles) | `jdbc:postgresql://localhost:5432/footballtix` |
+| `SPRING_DATASOURCE_USERNAME` | PostgreSQL username (used in `postgres` and `prod` profiles) | `footballtix` |
+| `SPRING_DATASOURCE_PASSWORD` | PostgreSQL password (required in `prod`) | `footballtix` (local Compose only) |
 | `APP_BASE_URL` | Public base URL for Midtrans Snap redirect callbacks | `http://localhost:8080` |
 | `JWT_SECRET` | HS512 signing key (required in `prod`, >= 64 bytes) | Empty (ephemeral 512-bit `SecureRandom` in dev) |
 | `JWT_EXPIRATION` | Token lifetime in milliseconds | `86400000` (24h) |
@@ -210,7 +222,7 @@ The full OpenAPI 3.0.3 schema is available in [`docs/openapi.yaml`](docs/openapi
 | **Payments** | `GET /api/payments/status/{bookingReference}`, `POST /api/payments/sync-status/{orderId}` | Authenticated |
 | **Profile** | `GET /api/profile`, `PUT /api/profile`, `POST /api/profile/change-password`, `GET /api/profile/stats` | Authenticated |
 | **Wishlist** | `GET /api/wishlist/my-wishlist`, `POST /api/wishlist/add`, `DELETE /api/wishlist/remove/{eventId}`, `GET /api/wishlist/check/{eventId}` | Authenticated |
-| **Cashier** | `GET /api/cashier/dashboard/bookings`, `GET /api/cashier/dashboard/bookings/{bookingReference}`, `GET /api/cashier/dashboard/bookings/status/{status}` | `CASHIER`, `ADMIN` |
+| **Cashier** | `GET /api/cashier/dashboard/bookings`, `GET /api/cashier/dashboard/bookings/{bookingReference}`, `GET /api/cashier/dashboard/bookings/status/{status}`, `POST /api/cashier/dashboard/check-in` | `CASHIER`, `ADMIN` |
 | **Admin** | `GET/PUT /api/admin/profile`, `GET /api/admin/stats`, `GET /api/admin/users`, `GET /api/admin/users/search`, `DELETE /api/admin/users/{id}`, `GET /api/admin/bookings`, `GET /api/admin/audit-logs`, `POST /api/admin/system/maintenance`, `POST /api/admin/security/force-logout-all` | `ADMIN` |
 
 </details>
@@ -233,10 +245,10 @@ for f in src/main/resources/static/js/*.js; do node --check "$f"; done
 
 | Test Suite | Coverage Focus |
 | --- | --- |
-| [`TicketBookingApplicationTests`](src/test/java/com/example/ticketbooking/TicketBookingApplicationTests.java) | Context boot, default catalog seeding, login & JWT verification |
+| [`TicketBookingApplicationTests`](src/test/java/com/example/ticketbooking/TicketBookingApplicationTests.java) | Context boot, Flyway `V1__init_schema.sql` migration & Hibernate `validate`, default catalog seeding, login & JWT verification |
 | [`SecurityHardeningTests`](src/test/java/com/example/ticketbooking/SecurityHardeningTests.java) | Role escalation blocking, webhook SHA-512 & amount integrity, JWT revocation (`change-password` & `force-logout-all`), maintenance mode, booking anti-hoarding cap & expiration, security headers |
 | [`ProductionHardeningTests`](src/test/java/com/example/ticketbooking/controller/ProductionHardeningTests.java) | Google OAuth2 pre-account takeover & staff auto-link prevention, `prod` JWT fail-fast validation, `prod` default seeding lockout |
-| [`FunctionalIntegrityTests`](src/test/java/com/example/ticketbooking/FunctionalIntegrityTests.java) | Concurrent seat locking, cancellation seat restoration, HMAC-signed QR verification, wishlist & dashboard flows |
+| [`FunctionalIntegrityTests`](src/test/java/com/example/ticketbooking/FunctionalIntegrityTests.java) | Concurrent seat locking, cancellation seat restoration, HMAC-signed QR verification, gate check-in anti-double-entry & concurrency, wishlist & dashboard flows |
 
 Vulnerability reporting guidelines are documented in [`SECURITY.md`](SECURITY.md).
 
@@ -279,12 +291,14 @@ Football-Ticket
 │   │   │   ├── security/      # JwtTokenProvider, JwtAuthenticationFilter, RateLimitFilter, SecurityAuditService
 │   │   │   └── service/       # Booking, Event, League, Midtrans, ZXing QR, User, Wishlist services
 │   │   └── resources/
+│   │       ├── db/migration/  # Flyway SQL schema migrations (V1__init_schema.sql)
 │   │       ├── application.properties
+│   │       ├── application-postgres.properties
 │   │       ├── application-prod.properties
-│   │       └── static/        # 21 HTML pages, modular CSS & ES6+ JS
+│   │       └── static/        # 21 HTML pages, modular CSS & lean ES6+ JS
 │   └── test/java/com/example/ticketbooking/
 ├── Dockerfile                 # Multi-stage non-root Eclipse Temurin 17 container
-├── docker-compose.yml         # Local containerized setup
+├── docker-compose.yml         # App + PostgreSQL 16 local stack
 ├── Makefile                   # Common dev, test, audit, and Docker shortcuts
 ├── .editorconfig
 ├── .env.example

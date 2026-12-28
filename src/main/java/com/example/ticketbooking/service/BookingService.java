@@ -40,6 +40,12 @@ public class BookingService {
     @Autowired
     private MidtransService midtransService;
 
+    @Autowired
+    private QrCodeService qrCodeService;
+
+    @Autowired
+    private com.example.ticketbooking.security.SecurityAuditService securityAuditService;
+
     @Value("${app.bookings.max-pending-per-user:5}")
     private int maxPendingPerUser;
 
@@ -212,6 +218,78 @@ public class BookingService {
         return mapToDto(booking);
     }
 
+    @Transactional
+    public Map<String, Object> checkInTicket(String qrPayload, String bookingReference, String staffUsername) {
+        String resolvedRef;
+        boolean signatureVerified;
+
+        if (qrPayload != null && !qrPayload.isBlank()) {
+            if (!qrCodeService.verifyTicketPayload(qrPayload)) {
+                if (securityAuditService != null) {
+                    securityAuditService.logSuspiciousActivity(
+                            "QR_INVALID_SIGNATURE",
+                            staffUsername != null ? staffUsername : "gate",
+                            "Tampered or forged QR payload rejected at check-in");
+                }
+                throw new IllegalArgumentException("Invalid or tampered QR ticket signature");
+            }
+            resolvedRef = qrCodeService.extractBookingReference(qrPayload);
+            if (resolvedRef == null || resolvedRef.isBlank()) {
+                throw new IllegalArgumentException("QR payload missing booking reference");
+            }
+            signatureVerified = true;
+        } else if (bookingReference != null && !bookingReference.isBlank()) {
+            resolvedRef = bookingReference.trim();
+            signatureVerified = false;
+        } else {
+            throw new IllegalArgumentException("Either qrPayload or bookingReference is required");
+        }
+
+        Booking booking = bookingRepository.findByBookingReferenceForUpdate(resolvedRef)
+                .orElseThrow(() -> new com.example.ticketbooking.exception.ResourceNotFoundException(
+                        "Booking not found: " + resolvedRef));
+
+        if (booking.getStatus() == Booking.BookingStatus.COMPLETED) {
+            String when = booking.getCheckedInAt() != null ? " at " + booking.getCheckedInAt() : "";
+            throw new IllegalStateException("Ticket already checked in" + when);
+        }
+        if (booking.getStatus() == Booking.BookingStatus.PENDING) {
+            throw new IllegalStateException("Cannot check in unpaid PENDING booking");
+        }
+        if (booking.getStatus() == Booking.BookingStatus.CANCELLED) {
+            throw new IllegalStateException("Cannot check in CANCELLED booking");
+        }
+        if (booking.getStatus() != Booking.BookingStatus.CONFIRMED) {
+            throw new IllegalStateException("Booking is not eligible for check-in");
+        }
+
+        LocalDateTime now = LocalDateTime.now();
+        String actor = (staffUsername != null && !staffUsername.isBlank()) ? staffUsername : "cashier";
+        booking.setStatus(Booking.BookingStatus.COMPLETED);
+        booking.setCheckedInAt(now);
+        booking.setCheckedInBy(actor);
+        bookingRepository.save(booking);
+
+        if (securityAuditService != null) {
+            securityAuditService.logAdminSecurityAction(
+                    "TICKET_CHECKED_IN",
+                    actor,
+                    "ref=" + booking.getBookingReference() + ", signatureVerified=" + signatureVerified);
+        }
+
+        Map<String, Object> receipt = new java.util.LinkedHashMap<>();
+        receipt.put("bookingReference", booking.getBookingReference());
+        receipt.put("status", booking.getStatus().name());
+        receipt.put("eventTitle", booking.getEvent() != null ? booking.getEvent().getTitle() : null);
+        receipt.put("venue", booking.getEvent() != null ? booking.getEvent().getVenue() : null);
+        receipt.put("attendeeName", booking.getUser() != null ? booking.getUser().getFullName() : null);
+        receipt.put("numberOfTickets", booking.getNumberOfTickets());
+        receipt.put("checkedInAt", now);
+        receipt.put("checkedInBy", actor);
+        receipt.put("signatureVerified", signatureVerified);
+        return receipt;
+    }
+
     private BookingResponseDTO mapToDto(Booking booking) {
         BookingResponseDTO dto = new BookingResponseDTO();
         dto.setId(booking.getId());
@@ -226,6 +304,8 @@ public class BookingService {
         dto.setImageUrl(event != null ? event.getImageUrl() : null);
         dto.setSnapToken(booking.getSnapToken());
         dto.setBookingDate(booking.getBookingDate());
+        dto.setCheckedInAt(booking.getCheckedInAt());
+        dto.setCheckedInBy(booking.getCheckedInBy());
         return dto;
     }
 

@@ -4,6 +4,19 @@ All notable changes to FootballTix are documented in this file.
 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.2.0] - 2026-12-28
+
+### Added
+- Stadium Gate QR Check-In API (`POST /api/cashier/dashboard/check-in`) verifying HMAC-SHA256 QR signatures with `PESSIMISTIC_WRITE` row locking, recording `checked_in_at` / `checked_in_by`, logging `TICKET_CHECKED_IN` audit events, and blocking double-entry replays (`409 Conflict`).
+- Cashier Dashboard Gate QR Check-In Desk UI and direct row check-in button in `cashier-dashboard.html` / `cashier-dashboard.js`, plus OpenAPI contract documentation in `docs/openapi.yaml`.
+- PostgreSQL 16 runtime support (`org.postgresql:postgresql`, `application-postgres.properties`, and PostgreSQL service in `docker-compose.yml`).
+- Deterministic Flyway schema migrations (`src/main/resources/db/migration/V1__init_schema.sql`) enforced by `spring.jpa.hibernate.ddl-auto=validate` on both H2 and PostgreSQL.
+- Automated integration tests covering HMAC QR check-in verification, concurrent double-scan locking, and Flyway schema migration history.
+
+### Changed
+- Cut frontend JavaScript footprint by more than 50% (over 8,400 lines removed) by deleting orphaned static assets (`global.js`, `refund-policy.js`, `index2.js`, `cashier-dashboard.css`, `landing.css`), consolidating shared helpers in `layout.js`, and rewriting bloated page scripts cleanly.
+- Replaced placeholder team names and broken asset paths in `AboutController` with clean profile records.
+
 ## [1.1.0] - 2026-12-28
 
 ### Added

@@ -2,18 +2,22 @@ package com.example.ticketbooking.controller;
 
 import com.example.ticketbooking.dto.BookingDTO;
 import com.example.ticketbooking.entity.Booking;
+import com.example.ticketbooking.exception.ResourceNotFoundException;
 import com.example.ticketbooking.repository.BookingRepository;
+import com.example.ticketbooking.service.BookingService;
 import lombok.RequiredArgsConstructor;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.security.core.Authentication;
+import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.transaction.annotation.Transactional;
-import org.springframework.web.bind.annotation.GetMapping;
-import org.springframework.web.bind.annotation.PathVariable;
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
+import java.util.Map;
 import java.util.stream.Collectors;
 
 @RestController
@@ -24,6 +28,7 @@ public class CashierDashboardController {
 
     private static final Logger logger = LoggerFactory.getLogger(CashierDashboardController.class);
     private final BookingRepository bookingRepository;
+    private final BookingService bookingService;
 
     @GetMapping("/bookings")
     @Transactional(readOnly = true)
@@ -33,8 +38,8 @@ public class CashierDashboardController {
     }
 
     @GetMapping("/test")
-    public java.util.Map<String, String> testEndpoint() {
-        return java.util.Map.of("status", "ok", "service", "cashier-dashboard");
+    public Map<String, String> testEndpoint() {
+        return Map.of("status", "ok", "service", "cashier-dashboard");
     }
 
     @GetMapping("/bookings/{bookingReference}")
@@ -58,6 +63,32 @@ public class CashierDashboardController {
         }
     }
 
+    /**
+     * Stadium gate check-in endpoint supporting HMAC-signed QR payloads or manual booking references.
+     * Prevents double entry via PESSIMISTIC_WRITE row locking and COMPLETED terminal status enforcement.
+     */
+    @PostMapping("/check-in")
+    public ResponseEntity<?> checkInTicket(@RequestBody(required = false) Map<String, String> request) {
+        if (request == null) {
+            return ResponseEntity.badRequest().body(Map.of("error", "Request body is required"));
+        }
+        String qrPayload = request.get("qrPayload");
+        String bookingReference = request.get("bookingReference");
+        Authentication auth = SecurityContextHolder.getContext().getAuthentication();
+        String staffUsername = auth != null ? auth.getName() : "cashier";
+
+        try {
+            Map<String, Object> receipt = bookingService.checkInTicket(qrPayload, bookingReference, staffUsername);
+            return ResponseEntity.ok(receipt);
+        } catch (ResourceNotFoundException ex) {
+            return ResponseEntity.status(HttpStatus.NOT_FOUND).body(Map.of("error", ex.getMessage()));
+        } catch (IllegalStateException ex) {
+            return ResponseEntity.status(HttpStatus.CONFLICT).body(Map.of("error", ex.getMessage()));
+        } catch (IllegalArgumentException ex) {
+            return ResponseEntity.badRequest().body(Map.of("error", ex.getMessage()));
+        }
+    }
+
     private BookingDTO convertToDto(Booking booking) {
         BookingDTO dto = new BookingDTO();
         dto.setId(booking.getId());
@@ -71,6 +102,8 @@ public class CashierDashboardController {
             dto.setStatus(booking.getStatus().name());
         }
         dto.setBookingDate(booking.getBookingDate());
+        dto.setCheckedInAt(booking.getCheckedInAt());
+        dto.setCheckedInBy(booking.getCheckedInBy());
         return dto;
     }
 }
