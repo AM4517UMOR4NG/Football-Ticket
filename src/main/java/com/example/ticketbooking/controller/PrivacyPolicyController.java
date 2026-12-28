@@ -11,7 +11,7 @@ public class PrivacyPolicyController {
 
     @GetMapping("/privacypolicy")
     public String showPrivacyPolicyPage() {
-        return "privacypolicy";
+        return "forward:/privacy-policy.html";
     }
 
     @GetMapping("/api/privacy-policy/consent")
