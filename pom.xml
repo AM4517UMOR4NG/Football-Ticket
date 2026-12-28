@@ -13,9 +13,32 @@
 
     <groupId>com.example</groupId>
     <artifactId>ticket-booking</artifactId>
-    <version>0.0.1-SNAPSHOT</version>
-    <name>TicketBooking</name>
-    <description>Ticket Booking System</description>
+    <version>1.1.0</version>
+    <name>FootballTix</name>
+    <description>Football match ticketing platform built with Spring Boot 3, Java 17, JPA row locking, Midtrans Snap, and ZXing QR passes.</description>
+    <url>https://github.com/AM4517UMOR4NG/Football-Ticket</url>
+
+    <licenses>
+        <license>
+            <name>MIT License</name>
+            <url>https://opensource.org/licenses/MIT</url>
+        </license>
+    </licenses>
+
+    <developers>
+        <developer>
+            <id>AM4517UMOR4NG</id>
+            <name>Alogo Situmorang</name>
+            <email>aekmohop@gmail.com</email>
+            <url>https://github.com/AM4517UMOR4NG</url>
+        </developer>
+    </developers>
+
+    <scm>
+        <connection>scm:git:https://github.com/AM4517UMOR4NG/Football-Ticket.git</connection>
+        <developerConnection>scm:git:ssh://git@github.com/AM4517UMOR4NG/Football-Ticket.git</developerConnection>
+        <url>https://github.com/AM4517UMOR4NG/Football-Ticket</url>
+    </scm>
 
     <properties>
         <java.version>17</java.version>

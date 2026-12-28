@@ -1,34 +1,35 @@
 # Changelog
 
-All notable changes to **FootballTix** are documented in this file.
+All notable changes to FootballTix are documented in this file.
 
-The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
----
-
-## [Unreleased]
+## [1.1.0] - 2026-12-28
 
 ### Added
-- GitHub Actions CI workflow (`.github/workflows/ci.yml`) running JDK 17 Maven tests, Spring Boot packaging, and Node.js syntax checks across all static JavaScript modules.
-- Multi-stage non-root `Dockerfile`, `.dockerignore`, and one-command `docker-compose.yml` for containerized deployment.
-- OpenAPI 3.0.3 REST API specification (`docs/openapi.yaml`).
-- Open-source community documentation and governance templates (`CONTRIBUTING.md`, `SECURITY.md`, `CHANGELOG.md`, and Issue/PR templates).
-- Widescreen hero banner and UI showcase graphics (`docs/assets/banner.png`, `docs/assets/showcase.png`) plus Mermaid architecture and booking sequence diagrams in `README.md`.
-- `APP_BASE_URL` configuration in `.env.example` for configurable Midtrans Snap callback redirects.
+- GitHub Actions CI pipeline (`.github/workflows/ci.yml`) running JDK 17 Maven tests, JAR packaging, frontend JS syntax checks, and static security auditing (`scripts/security-audit.py`).
+- Release workflow (`.github/workflows/maven-publish.yml`) attaching verified executable JARs and `SHA256SUMS.txt` to GitHub Releases.
+- Multi-stage non-root `Dockerfile`, `.dockerignore`, `docker-compose.yml`, `Makefile`, and `.editorconfig`.
+- OpenAPI 3.0.3 API specification (`docs/openapi.yaml`), Architecture Decision Records (`docs/adr/`), and production deployment guide (`docs/DEPLOYMENT.md`).
+- Community standards: `CODE_OF_CONDUCT.md`, `CONTRIBUTING.md`, `SECURITY.md`, `.github/CODEOWNERS`, and structured Issue/PR templates.
+- Automated regression suites in `SecurityHardeningTests`, `ProductionHardeningTests`, and `FunctionalIntegrityTests`.
 
-### Security & Bug Fixes
-- Enforced server-side booking ownership checks, constant-time Midtrans webhook SHA-512 verification, `gross_amount` validation, and `PESSIMISTIC_WRITE` row locking for seat reservations and cancellations.
-- Hardened JWT validation, password policy checks, role guards (`@PreAuthorize`), CORS allowlisting, rate-limit key hygiene, and exception handling across Spring Boot controllers and services.
-- Resolved XSS sinks, auth state synchronization, QR download/display flows, booking/wishlist state handling, and modal/accessibility defects across all 21 static HTML pages and 23 JavaScript modules.
-- Expanded automated test coverage in `SecurityHardeningTests` and `FunctionalIntegrityTests`.
-
----
+### Security
+- Upgraded `spring-boot-starter-parent` from EOL `3.1.5` to `3.4.5` and removed conflicting Servlet API 5.0.0 override.
+- Disabled default `ADMIN`/`CASHIER` seeding when `prod` profile is active or `APP_SEED_DEFAULT_USERS=false`.
+- Removed hardcoded fallback JWT secrets; added fail-fast validation in `prod` (`>= 64` bytes, rejects placeholders) and ephemeral 512-bit `SecureRandom` dev keys.
+- Disabled H2 web console by default (`H2_CONSOLE_ENABLED=false`).
+- Implemented real JWT revocation via `User.tokenVersion` (on password change) and `POST /api/admin/security/force-logout-all`, live maintenance mode (`503`), and bounded in-memory audit logs.
+- Restricted QR pass generation to `CONFIRMED`/`COMPLETED` bookings (`409` otherwise) and embedded HMAC-SHA256 signatures verified via `MessageDigest.isEqual`.
+- Blocked Google OAuth2 pre-account takeover (`409` on existing password accounts) and privileged staff auto-linking (`403`).
+- Added per-user `PENDING` booking cap (`429`), `POST /api/bookings` and `POST /api/profile/change-password` rate limiting, scheduled stale booking expiration, and bounded IP map eviction.
+- Added `Content-Security-Policy`, `Permissions-Policy`, and `Strict-Transport-Security` headers and sanitized unexpected `RuntimeException` error bodies.
+- Fixed XSS sinks, broken SRI hashes, missing `rel="noopener noreferrer"` attributes, and state/modal bugs across static HTML and JavaScript modules.
 
 ## [1.0.0] - 2026-04-01
 
 ### Added
-- Initial release of **FootballTix** matchday football ticketing platform.
-- Spring Boot 3.1.5 / Java 17 backend with H2 JPA storage, 6 seeded football leagues, and automatic dev account seeding.
-- JWT + Google OAuth2 authentication and RBAC dashboards for `USER`, `CASHIER`, and `ADMIN`.
-- Midtrans Snap payment gateway integration and ZXing ISO/IEC 18004 PNG QR pass generation.
-- Matchday Editorial static frontend built with Tailwind CSS and vanilla ES6+ JavaScript.
+- Initial release of FootballTix with Spring Boot 3 / Java 17 backend, H2 JPA storage, and 6 seeded football leagues.
+- JWT and Google OAuth2 authentication with `USER`, `CASHIER`, and `ADMIN` roles.
+- Midtrans Snap payment integration and ZXing ISO/IEC 18004 PNG QR code generation.
+- Static HTML5, Tailwind CSS, and vanilla ES6+ frontend across 21 pages.
