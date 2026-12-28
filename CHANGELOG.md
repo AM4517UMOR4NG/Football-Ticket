@@ -12,7 +12,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - GitHub Actions CI workflow (`.github/workflows/ci.yml`) running JDK 17 Maven tests, Spring Boot packaging, and Node.js syntax checks across all static JavaScript modules.
 - Multi-stage non-root `Dockerfile`, `.dockerignore`, and one-command `docker-compose.yml` for containerized deployment.
 - OpenAPI 3.0.3 REST API specification (`docs/openapi.yaml`).
-- Open-source community documentation and governance templates (`CONTRIBUTING.md`, `SECURITY.md`, `CHANGELOG.md`, Issue/PR templates, and `.github/dependabot.yml`).
+- Open-source community documentation and governance templates (`CONTRIBUTING.md`, `SECURITY.md`, `CHANGELOG.md`, and Issue/PR templates).
 - Widescreen hero banner and UI showcase graphics (`docs/assets/banner.png`, `docs/assets/showcase.png`) plus Mermaid architecture and booking sequence diagrams in `README.md`.
 - `APP_BASE_URL` configuration in `.env.example` for configurable Midtrans Snap callback redirects.
 

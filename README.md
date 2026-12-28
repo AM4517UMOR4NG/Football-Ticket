@@ -121,7 +121,7 @@ sequenceDiagram
 | **Payments & QR** | Midtrans Java Library 3.2.1 (Snap), Google ZXing Core & JavaSE 3.5.3 |
 | **Database** | H2 (`mem:testdb` default for instant local dev; console disabled in `prod` profile) |
 | **Frontend** | Static HTML5 (21 pages), Tailwind CSS, Barlow & Barlow Condensed typography, Vanilla ES6+ |
-| **DevOps & CI** | Multi-stage non-root Docker (Eclipse Temurin 17 Alpine), Docker Compose, GitHub Actions CI, Dependabot |
+| **DevOps & CI** | Multi-stage non-root Docker (Eclipse Temurin 17 Alpine), Docker Compose, GitHub Actions CI |
 
 ---
 
@@ -244,8 +244,7 @@ Football-Ticket
 ├── .github/
 │   ├── ISSUE_TEMPLATE/        # Bug report & feature request templates
 │   ├── workflows/             # CI test/lint pipeline & Maven release publishing
-│   ├── PULL_REQUEST_TEMPLATE.md
-│   └── dependabot.yml         # Automated weekly Maven & Actions updates
+│   └── PULL_REQUEST_TEMPLATE.md
 ├── docs/
 │   ├── assets/                # Widescreen hero banner & UI showcase graphics
 │   └── openapi.yaml           # OpenAPI 3.0.3 REST API specification
