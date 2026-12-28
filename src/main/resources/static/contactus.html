@@ -39,7 +39,7 @@
             border: 4px solid #1a2894;
             border-top: 4px solid #3498db;
             border-radius: 50%;
-            width: 0px;
+            width: 40px;
             height: 40px;
             animation: spin 1s linear infinite;
         }
@@ -239,8 +239,8 @@
                             <i class="fas fa-phone font-bold text-blue-900 text-2xl"></i>
                         </div>
                         <div class="text-left">
-                            <div class="text-3x1 font-bold text-gray-900 mb-2">Call us</div>
-                            <div class="text-3x1 font-bold text-gray-900 mb-2">+1 (555) 123-4567</div>
+                            <div class="text-3xl font-bold text-gray-900 mb-2">Call us</div>
+                            <div class="text-3xl font-bold text-gray-900 mb-2">+1 (555) 123-4567</div>
                         </div>
                     </div>
                     <div
@@ -249,8 +249,8 @@
                             <i class="fas fa-envelope font-bold text-blue-900 text-2xl"></i>
                         </div>
                         <div class="text-left">
-                            <div class="text-3x1 font-bold text-gray-900 mb-2">Email us</div>
-                            <div class="text-3x1 font-bold text-gray-900 mb-2">support@footballtix.com</div>
+                            <div class="text-3xl font-bold text-gray-900 mb-2">Email us</div>
+                            <div class="text-3xl font-bold text-gray-900 mb-2">support@footballtix.com</div>
                         </div>
                     </div>
                 </div>
@@ -547,7 +547,7 @@
                     please use our 24/7 emergency contact line.
                 </p>
                 <div class="flex flex-col sm:flex-row justify-center items-center space-y-4 sm:space-y-0 sm:space-x-6">
-                    <a href="tel:+1555emergenc"
+                    <a href="tel:+15553637436"
                         class="bg-red-600 text-white px-8 py-4 rounded-xl font-semibold hover:bg-red-700 transition-all duration-300 transform hover:scale-105 shadow-lg">
                         <i class="fas fa-phone mr-2"></i>Emergency: +1 (555) EMERGENCY
                     </a>
@@ -630,179 +630,8 @@
                     <p>&copy; 2023 FootballTix. All rights reserved.</p>
                 </div>
             </div>
-            </div>
         </div>
     </footer>
-    <script>
-        // Enhanced contactus.js for FootballTix - Contact Page with Visual Improvements
-        document.addEventListener('DOMContentLoaded', function () {
-            // DOM Elements
-            const contactForm = document.getElementById('contact-form');
-            const authStatus = document.getElementById('auth-status');
-            const signInLink = document.getElementById('sign-in-link');
-            const logoutBtn = document.getElementById('logout-btn');
-            const navSignInBtn = document.querySelector('.nav-sign-in'); // Added for navbar sign-in button
-            // Initialize the page with enhanced animations
-            initializeContactPage();
-            function initializeContactPage() {
-                checkAuthStatus();
-                setupEventListeners();
-                enhanceFormInteractions();
-                addAdvancedAnimations();
-                setupFormValidation();
-                initializeVisualEffects();
-                addLoadingTransitions();
-                initializeScrollEffects();
-            }
-            function checkAuthStatus() {
-                const token = getStoredData('authToken');
-                const userData = getStoredData('userData');
-                if (token && userData) {
-                    handleLoggedInState();
-                } else {
-                    handleLoggedOutState();
-                }
-            }
-            function handleLoggedInState() {
-                // Show auth status with smooth animation
-                if (authStatus) {
-                    authStatus.classList.remove('hidden');
-                    authStatus.style.opacity = '0';
-                    authStatus.style.transform = 'translateY(-10px)';
-                    setTimeout(() => {
-                        authStatus.style.transition = 'all 0.5s ease';
-                        authStatus.style.opacity = '1';
-                        authStatus.style.transform = 'translateY(0)';
-                    }, 100);
-                }
-                // Hide sign-in links with fade out animation
-                hideSignInElements();
-                const userData = JSON.parse(getStoredData('userData'));
-                if (userData && userData.role === 'ADMIN') {
-                    addAdminFeatures();
-                    console.log('Admin user logged in');
-                }
-                // Add welcome animation
-                showWelcomeMessage(userData);
-                // Update user name display
-                const userNameElement = document.getElementById('user-name');
-                if (userNameElement && userData && userData.name) {
-                    userNameElement.textContent = `Welcome, ${userData.name}!`;
-                }
-            }
-            function handleLoggedOutState() {
-                // Hide auth status with smooth animation
-                if (authStatus) {
-                    authStatus.style.transition = 'all 0.5s ease';
-                    authStatus.style.opacity = '0';
-                    authStatus.style.transform = 'translateY(-10px)';
-                    setTimeout(() => {
-                        authStatus.classList.add('hidden');
-                    }, 500);
-                }
-                // Show sign-in links with fade in animation
-                showSignInElements();
-            }
-            function hideSignInElements() {
-                const elementsToHide = [signInLink, navSignInBtn];
-                elementsToHide.forEach(element => {
-                    if (element) {
-                        element.style.transition = 'all 0.4s ease';
-                        element.style.opacity = '0';
-                        element.style.transform = 'scale(0.9)';
-                        setTimeout(() => {
-                            element.classList.add('hidden');
-                        }, 400);
-                    }
-                });
-            }
-            function showSignInElements() {
-                const elementsToShow = [signInLink, navSignInBtn];
-                elementsToShow.forEach((element, index) => {
-                    if (element) {
-                        element.classList.remove('hidden');
-                        element.style.opacity = '0';
-                        element.style.transform = 'scale(0.9)';
-                        setTimeout(() => {
-                            element.style.transition = 'all 0.4s ease';
-                            element.style.opacity = '1';
-                            element.style.transform = 'scale(1)';
-                        }, index * 100);
-                    }
-                });
-            }
-            // Initialize scroll effects
-            function initializeScrollEffects() {
-                const backToTopBtn = document.getElementById('back-to-top');
-                window.addEventListener('scroll', () => {
-                    if (window.pageYOffset > 300) {
-                        backToTopBtn.style.opacity = '1';
-                        backToTopBtn.style.transform = 'translateY(0)';
-                    } else {
-                        backToTopBtn.style.opacity = '0';
-                        backToTopBtn.style.transform = 'translateY(20px)';
-                    }
-                });
-                backToTopBtn.addEventListener('click', () => {
-                    window.scrollTo({
-                        top: 0,
-                        behavior: 'smooth'
-                    });
-                });
-            }
-            // Rest of your existing JavaScript functions...
-            // (Include all the functions from the previous JavaScript artifact)
-            // Utility functions
-            function getStoredData(key) {
-                try {
-                    return localStorage.getItem(key);
-                } catch (error) {
-                    console.error('Error accessing localStorage:', error);
-                    return null;
-                }
-            }
-            function setStoredData(key, value) {
-                try {
-                    localStorage.setItem(key, value);
-                } catch (error) {
-                    console.error('Error setting localStorage:', error);
-                }
-            }
-            function removeStoredData(key) {
-                try {
-                    localStorage.removeItem(key);
-                } catch (error) {
-                    console.error('Error removing from localStorage:', error);
-                }
-            }
-            // Placeholder functions for the enhanced features
-            function showWelcomeMessage(userData) {
-                if (userData && userData.name) {
-                    console.log(`Welcome back, ${userData.name}!`);
-                }
-            }
-            function addAdminFeatures() {
-                console.log('Admin features loaded');
-            }
-            function setupEventListeners() {
-                console.log('Event listeners setup');
-            }
-            function enhanceFormInteractions() {
-                console.log('Form interactions enhanced');
-            }
-            function addAdvancedAnimations() {
-                console.log('Advanced animations added');
-            }
-            function setupFormValidation() {
-                console.log('Form validation setup');
-            }
-            function initializeVisualEffects() {
-                console.log('Visual effects initialized');
-            }
-            function addLoadingTransitions() {
-                console.log('Loading transitions added');
-            }
-        });
-    </script>
+    <script src="js/contactus.js"></script>
 </body>
 </html>

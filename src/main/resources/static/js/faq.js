@@ -14,16 +14,17 @@ document.addEventListener('DOMContentLoaded', function () {
 });
 
 function handleAuthUI() {
+    if (window.FootballTixLayout) {
+        window.FootballTixLayout.renderNavbar();
+        return;
+    }
     const loginLink = document.getElementById('login-link');
     const logoutLink = document.getElementById('logout-link');
-    const token = getStoredData('authToken');
-    const userData = getStoredData('userData');
-    if (token && userData) {
-        // User is logged in
+    const token = getStoredData('accessToken') || getStoredData('jwtToken');
+    if (token) {
         if (loginLink) loginLink.style.display = 'none';
         if (logoutLink) logoutLink.classList.remove('hidden');
     } else {
-        // User is not logged in
         if (loginLink) loginLink.style.display = 'inline-block';
         if (logoutLink) logoutLink.classList.add('hidden');
     }
@@ -40,15 +41,17 @@ function getStoredData(key) {
 
 // FAQ Toggle Functionality
 function toggleFAQ(button) {
-    const faqItem = button.closest('.faq-item');
-    const answer = faqItem.querySelector('.faq-answer');
-    const icon = button.querySelector('i');
+    const faqItem = button?.closest('.faq-item');
+    const answer = faqItem?.querySelector('.faq-answer');
+    if (!faqItem || !answer) return;
 
     // Toggle active state
-    button.classList.toggle('active');
+    const isOpening = answer.classList.contains('hidden');
+    button.classList.toggle('active', isOpening);
+    button.setAttribute('aria-expanded', String(isOpening));
 
     // Toggle answer visibility
-    if (answer.classList.contains('hidden')) {
+    if (isOpening) {
         answer.classList.remove('hidden');
         answer.classList.add('show');
 
@@ -75,10 +78,10 @@ function initializeSearch() {
         const faqItems = document.querySelectorAll('.faq-item');
 
         faqItems.forEach(item => {
-            const question = item.querySelector('.faq-question span').textContent.toLowerCase();
-            const answer = item.querySelector('.faq-answer').textContent.toLowerCase();
+            const question = (item.querySelector('.faq-question span')?.textContent || item.querySelector('.faq-question')?.textContent || '').toLowerCase();
+            const answer = (item.querySelector('.faq-answer')?.textContent || '').toLowerCase();
 
-            if (question.includes(searchTerm) || answer.includes(searchTerm)) {
+            if (!searchTerm || question.includes(searchTerm) || answer.includes(searchTerm)) {
                 item.style.display = 'block';
                 item.style.opacity = '1';
             } else {
@@ -100,23 +103,21 @@ function updateCategoryVisibility() {
     const categories = document.querySelectorAll('.faq-category');
 
     categories.forEach(category => {
-        const visibleItems = category.querySelectorAll('.faq-item[style*="display: block"], .faq-item:not([style*="display: none"])');
-        const hasVisibleItems = Array.from(visibleItems).some(item =>
+        const items = Array.from(category.querySelectorAll('.faq-item'));
+        const hasVisibleItems = items.some(item =>
             item.style.opacity !== '0.3' && item.style.display !== 'none'
         );
 
-        if (hasVisibleItems) {
-            category.style.display = 'block';
-        } else {
-            category.style.display = 'none';
-        }
+        category.style.display = hasVisibleItems ? 'block' : 'none';
     });
 }
 
 // Contact Button Functionality
 function initializeContactButtons() {
-    // Live Chat Button
-    const liveChatBtn = document.querySelector('button:contains("Start Chat")');
+    // Live Chat Button (valid DOM query instead of non-standard jQuery :contains())
+    const liveChatBtn = Array.from(document.querySelectorAll('button')).find(
+        btn => btn.textContent && btn.textContent.includes('Start Chat')
+    );
     if (liveChatBtn) {
         liveChatBtn.addEventListener('click', function () {
             showNotification('Live chat feature coming soon!', 'info');
@@ -126,8 +127,7 @@ function initializeContactButtons() {
     // Email Support Button
     const emailBtn = document.querySelector('a[href^="mailto:"]');
     if (emailBtn) {
-        emailBtn.addEventListener('click', function (e) {
-            // Track email clicks
+        emailBtn.addEventListener('click', function () {
             trackEvent('faq_email_support_click');
         });
     }
@@ -135,8 +135,7 @@ function initializeContactButtons() {
     // Phone Support Button
     const phoneBtn = document.querySelector('a[href^="tel:"]');
     if (phoneBtn) {
-        phoneBtn.addEventListener('click', function (e) {
-            // Track phone clicks
+        phoneBtn.addEventListener('click', function () {
             trackEvent('faq_phone_support_click');
         });
     }
@@ -177,22 +176,19 @@ function showNotification(message, type = 'info') {
     setTimeout(() => {
         notification.classList.add('translate-x-full');
         setTimeout(() => {
-            document.body.removeChild(notification);
+            notification.remove();
         }, 300);
     }, 3000);
 }
 
 // Track events for analytics
 function trackEvent(eventName, data = {}) {
-    // In a real application, this would send data to analytics service
     console.log('Event tracked:', eventName, data);
 
-    // Example: Google Analytics
     if (typeof gtag !== 'undefined') {
         gtag('event', eventName, data);
     }
 
-    // Example: Custom analytics
     if (window.analytics) {
         window.analytics.track(eventName, data);
     }
@@ -204,6 +200,8 @@ function initializeFAQ() {
 
     faqItems.forEach((item, index) => {
         const button = item.querySelector('.faq-question');
+        const answer = item.querySelector('.faq-answer');
+        if (!button || !answer) return;
 
         // Add keyboard navigation
         button.addEventListener('keydown', function (e) {
@@ -214,7 +212,6 @@ function initializeFAQ() {
         });
 
         // Add ARIA attributes for accessibility
-        const answer = item.querySelector('.faq-answer');
         const questionId = `faq-question-${index}`;
         const answerId = `faq-answer-${index}`;
 
@@ -266,30 +263,3 @@ document.addEventListener('keydown', function (e) {
         }
     }
 });
-
-// Performance optimization: Debounce search
-function debounce(func, wait) {
-    let timeout;
-    return function executedFunction(...args) {
-        const later = () => {
-            clearTimeout(timeout);
-            func(...args);
-        };
-        clearTimeout(timeout);
-        timeout = setTimeout(later, wait);
-    };
-}
-
-// Apply debouncing to search
-const debouncedSearch = debounce(function (searchTerm) {
-    // Search logic here
-    console.log('Searching for:', searchTerm);
-}, 300);
-
-// Add search input event listener with debouncing
-const searchInput = document.getElementById('faq-search');
-if (searchInput) {
-    searchInput.addEventListener('input', function () {
-        debouncedSearch(this.value);
-    });
-} 
