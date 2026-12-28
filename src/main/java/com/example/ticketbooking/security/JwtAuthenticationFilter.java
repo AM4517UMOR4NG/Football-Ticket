@@ -1,5 +1,6 @@
 package com.example.ticketbooking.security;
 
+import io.jsonwebtoken.Claims;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
@@ -39,15 +40,35 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
 
         if (StringUtils.hasText(jwt)) {
             if (!tokenProvider.validateToken(jwt)) {
-                logger.warn("Invalid JWT token for request: {}", requestPath);
+                logger.warn("Invalid or revoked JWT token for request: {}", requestPath);
                 SecurityContextHolder.clearContext();
                 handleAuthenticationError(response, "Invalid or expired token");
                 return;
             }
 
             try {
-                String username = tokenProvider.getUsernameFromToken(jwt);
+                Claims claims = tokenProvider.parseClaims(jwt);
+                if (tokenProvider.isGloballyRevoked(claims)) {
+                    logger.warn("Globally revoked JWT rejected for request: {}", requestPath);
+                    SecurityContextHolder.clearContext();
+                    handleAuthenticationError(response, "Token has been revoked");
+                    return;
+                }
+
+                String username = claims.getSubject();
                 UserDetails userDetails = userDetailsService.loadUserByUsername(username);
+
+                if (userDetails instanceof UserDetailsServiceImpl.CustomUserPrincipal custom) {
+                    int tokenVersion = tokenProvider.getTokenVersionFromClaims(claims);
+                    int currentVersion = custom.getUser().getSafeTokenVersion();
+                    if (tokenVersion != currentVersion) {
+                        logger.warn("Stale tokenVersion={} (current={}) rejected for user {} on {}",
+                                tokenVersion, currentVersion, username, requestPath);
+                        SecurityContextHolder.clearContext();
+                        handleAuthenticationError(response, "Token has been revoked");
+                        return;
+                    }
+                }
 
                 UsernamePasswordAuthenticationToken authentication = new UsernamePasswordAuthenticationToken(
                         userDetails,

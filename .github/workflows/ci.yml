@@ -63,3 +63,13 @@ jobs:
             node --check "$file"
           done
           echo "All ${#files[@]} JavaScript files passed syntax validation."
+
+  security-audit:
+    name: Static Security Audit (SAST & Hardening)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Run FootballTix Security Audit Script
+        run: python3 scripts/security-audit.py --fail-on MEDIUM --no-color

@@ -20,6 +20,10 @@ RUN chown -R appuser:appgroup /app
 
 USER appuser
 
+# Secure container defaults: disable H2 console and default dev accounts unless explicitly opted in
+ENV H2_CONSOLE_ENABLED=false \
+    APP_SEED_DEFAULT_USERS=false
+
 EXPOSE 8080
 
 HEALTHCHECK --interval=30s --timeout=5s --start-period=45s --retries=3 \

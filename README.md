@@ -11,7 +11,7 @@
     <img src="https://github.com/AM4517UMOR4NG/Football-Ticket/actions/workflows/ci.yml/badge.svg" alt="CI Status" />
   </a>
   <img src="https://img.shields.io/badge/Java-17-ED8B00?style=flat&logo=openjdk&logoColor=white" alt="Java 17" />
-  <img src="https://img.shields.io/badge/Spring%20Boot-3.1.5-6DB33F?style=flat&logo=springboot&logoColor=white" alt="Spring Boot 3.1.5" />
+  <img src="https://img.shields.io/badge/Spring%20Boot-3.4.5-6DB33F?style=flat&logo=springboot&logoColor=white" alt="Spring Boot 3.4.5" />
   <img src="https://img.shields.io/badge/Docker-Ready-2496ED?style=flat&logo=docker&logoColor=white" alt="Docker Ready" />
   <a href="LICENSE">
     <img src="https://img.shields.io/badge/License-MIT-0e9f57?style=flat" alt="MIT License" />
@@ -116,7 +116,7 @@ sequenceDiagram
 
 | Layer | Technologies |
 | --- | --- |
-| **Backend** | Java 17, Spring Boot 3.1.5, Spring Web, Spring Data JPA, Spring Security, Bean Validation |
+| **Backend** | Java 17, Spring Boot 3.4.5, Spring Web, Spring Data JPA, Spring Security, Bean Validation |
 | **Authentication** | JJWT 0.11.5 (HS512), Google API Client 2.2.0 (`emailVerified` check), BCrypt |
 | **Payments & QR** | Midtrans Java Library 3.2.1 (Snap), Google ZXing Core & JavaSE 3.5.3 |
 | **Database** | H2 (`mem:testdb` default for instant local dev; console disabled in `prod` profile) |
@@ -223,6 +223,9 @@ Every push and pull request is automatically verified by [GitHub Actions CI](.gi
 # Run Spring Boot context, security hardening, and functional integrity tests
 ./mvnw -B test
 
+# Run zero-dependency static security & hardening audit
+python3 scripts/security-audit.py --fail-on MEDIUM
+
 # Validate syntax across all frontend ES6+ JavaScript modules
 for f in src/main/resources/static/js/*.js; do node --check "$f"; done
 ```
@@ -230,8 +233,9 @@ for f in src/main/resources/static/js/*.js; do node --check "$f"; done
 | Test Suite | Coverage Focus |
 | --- | --- |
 | [`TicketBookingApplicationTests`](src/test/java/com/example/ticketbooking/TicketBookingApplicationTests.java) | Application context boot & bean wiring |
-| [`SecurityHardeningTests`](src/test/java/com/example/ticketbooking/SecurityHardeningTests.java) | Role escalation prevention, webhook signature/amount tamper rejection, ownership isolation, password policy |
-| [`FunctionalIntegrityTests`](src/test/java/com/example/ticketbooking/FunctionalIntegrityTests.java) | End-to-end booking creation, seat locking & cancellation restoration, QR generation, wishlist & profile flows |
+| [`SecurityHardeningTests`](src/test/java/com/example/ticketbooking/SecurityHardeningTests.java) | Role escalation prevention, webhook SHA-512/amount integrity, JWT revocation (`change-password` & `force-logout-all`), maintenance mode, booking anti-hoarding cap & auto-expiration |
+| [`ProductionHardeningTests`](src/test/java/com/example/ticketbooking/controller/ProductionHardeningTests.java) | Google OAuth2 pre-account takeover & staff auto-link blocking, `prod` JWT fail-fast validation, `prod` default seeding lockout |
+| [`FunctionalIntegrityTests`](src/test/java/com/example/ticketbooking/FunctionalIntegrityTests.java) | Concurrent seat locking, cancellation restoration, HMAC-signed QR verification, wishlist & dashboard flows |
 
 For responsible vulnerability reporting and full defense-in-depth details, see [`SECURITY.md`](SECURITY.md).
 

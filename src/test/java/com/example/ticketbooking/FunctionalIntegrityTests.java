@@ -72,6 +72,9 @@ class FunctionalIntegrityTests {
     @Autowired
     private BookingService bookingService;
 
+    @Autowired
+    private com.example.ticketbooking.service.QrCodeService qrCodeService;
+
     @Test
     void concurrentBookingsNeverOversellAvailableSeats() throws Exception {
         User buyer = registerAndFetchUser("conc", "Strong#Pass92");
@@ -267,12 +270,24 @@ class FunctionalIntegrityTests {
                 .andReturn();
 
         JsonNode bookingJson = objectMapper.readTree(createRes.getResponse().getContentAsString());
+        long bookingId = bookingJson.get("id").asLong();
         String bookingRef = bookingJson.get("bookingReference").asText();
 
-        // Another user cannot fetch owner's ticket QR
+        // Another user cannot fetch owner's ticket QR (403 Forbidden)
         mockMvc.perform(get("/api/bookings/" + bookingRef + "/qr")
                         .header("Authorization", "Bearer " + intruderToken))
                 .andExpect(status().isForbidden());
+
+        // Unpaid PENDING booking must NOT receive an entry QR pass (409 Conflict)
+        mockMvc.perform(get("/api/bookings/" + bookingRef + "/qr")
+                        .header("Authorization", "Bearer " + ownerToken))
+                .andExpect(status().isConflict());
+
+        // Cashier confirms booking -> now QR entry pass is issued with HMAC-SHA256 signature
+        mockMvc.perform(post("/api/bookings/" + bookingId + "/confirm")
+                        .header("Authorization", "Bearer " + cashierToken))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("CONFIRMED"));
 
         // Cashier can fetch QR for verification/printing
         mockMvc.perform(get("/api/bookings/" + bookingRef + "/qr")
@@ -280,7 +295,7 @@ class FunctionalIntegrityTests {
                 .andExpect(status().isOk())
                 .andExpect(content().contentType(MediaType.IMAGE_PNG));
 
-        // Owner fetches QR PNG and ZXing decodes it cleanly back to expected payload
+        // Owner fetches QR PNG and ZXing decodes it cleanly back to HMAC-signed payload
         MvcResult qrRes = mockMvc.perform(get("/api/bookings/" + bookingRef + "/qr")
                         .header("Authorization", "Bearer " + ownerToken))
                 .andExpect(status().isOk())
@@ -294,8 +309,11 @@ class FunctionalIntegrityTests {
         BinaryBitmap bitmap = new BinaryBitmap(new HybridBinarizer(new BufferedImageLuminanceSource(img)));
         Result decoded = new MultiFormatReader().decode(bitmap);
         Booking saved = bookingRepository.findByBookingReference(bookingRef).orElseThrow();
-        assertThat(decoded.getText()).isEqualTo(
-                "FOOTBALLTIX|REF:" + bookingRef + "|EVENT:" + saved.getEvent().getId() + "|QTY:2|STATUS:PENDING");
+        String expectedPrefix = "FOOTBALLTIX|REF:" + bookingRef + "|EVENT:" + saved.getEvent().getId()
+                + "|QTY:2|STATUS:CONFIRMED|SIG:";
+        assertThat(decoded.getText()).startsWith(expectedPrefix);
+        assertThat(qrCodeService.verifyTicketPayload(decoded.getText())).isTrue();
+        assertThat(qrCodeService.verifyTicketPayload(decoded.getText().replace("QTY:2", "QTY:9"))).isFalse();
     }
 
     @Test

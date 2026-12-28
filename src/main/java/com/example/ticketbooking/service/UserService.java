@@ -9,6 +9,9 @@ import com.example.ticketbooking.security.PasswordValidationService;
 import jakarta.annotation.PostConstruct;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.core.env.Environment;
+import org.springframework.core.env.Profiles;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.core.userdetails.UserDetails;
 import org.springframework.security.crypto.password.PasswordEncoder;
@@ -25,6 +28,22 @@ public class UserService {
     private final BookingRepository bookingRepository;
     private final PasswordEncoder passwordEncoder;
     private final PasswordValidationService passwordValidationService;
+    private final Environment environment;
+
+    @Value("${app.seed.default-users:true}")
+    private boolean seedDefaultUsers;
+
+    @Value("${app.seed.admin.username:Alogo12}")
+    private String defaultAdminUsername;
+
+    @Value("${app.seed.admin.password:Alogo.situ24}")
+    private String defaultAdminPassword;
+
+    @Value("${app.seed.cashier.username:cashier1}")
+    private String defaultCashierUsername;
+
+    @Value("${app.seed.cashier.password:Alogo.situ24}")
+    private String defaultCashierPassword;
 
     private static final String DEFAULT_ROLE = "USER";
 
@@ -63,6 +82,8 @@ public class UserService {
 
         validatePassword(newPassword);
         user.setPassword(passwordEncoder.encode(newPassword));
+        // Increment token version to immediately revoke all previously issued JWTs for this user
+        user.setTokenVersion(user.getSafeTokenVersion() + 1);
         userRepository.save(user);
         return true;
     }
@@ -89,6 +110,12 @@ public class UserService {
 
     @PostConstruct
     public void initDefaultAdmin() {
+        // Never seed default privileged accounts in production profile or when explicitly disabled
+        if (!seedDefaultUsers || environment.acceptsProfiles(Profiles.of("prod"))) {
+            log.info("Skipping default dev account seeding (seedDefaultUsers={}, prodProfile={})",
+                    seedDefaultUsers, environment.acceptsProfiles(Profiles.of("prod")));
+            return;
+        }
         createDefaultAdminIfNotExists();
         createDefaultCashierIfNotExists();
     }
@@ -118,16 +145,21 @@ public class UserService {
         user.setFullName(registrationDTO.fullName());
         user.setPhone(registrationDTO.phoneNumber());
         user.setRole(role);
+        user.setTokenVersion(0);
 
         return user;
     }
 
     private void createDefaultAdminIfNotExists() {
-        if (userRepository.findByUsername("Alogo12").isEmpty()) {
+        if (defaultAdminUsername == null || defaultAdminUsername.isBlank()
+                || defaultAdminPassword == null || defaultAdminPassword.isBlank()) {
+            return;
+        }
+        if (userRepository.findByUsername(defaultAdminUsername).isEmpty()) {
             UserRegistrationDTO adminDto = new UserRegistrationDTO(
-                    "Alogo12",
-                    "alogo12@example.com",
-                    "Alogo.situ24",
+                    defaultAdminUsername,
+                    defaultAdminUsername.toLowerCase() + "@example.com",
+                    defaultAdminPassword,
                     "Alogo Situmorang",
                     "081234567812",
                     "ADMIN");
@@ -135,7 +167,7 @@ public class UserService {
             if (isPasswordValid(adminDto.password())) {
                 User admin = createUserWithRole(adminDto, "ADMIN");
                 userRepository.save(admin);
-                log.info("Default admin 'Alogo12' created successfully");
+                log.info("Default development admin '{}' created", defaultAdminUsername);
             } else {
                 log.error("Failed to create default admin: invalid password");
             }
@@ -143,11 +175,15 @@ public class UserService {
     }
 
     private void createDefaultCashierIfNotExists() {
-        if (userRepository.findByUsername("cashier1").isEmpty()) {
+        if (defaultCashierUsername == null || defaultCashierUsername.isBlank()
+                || defaultCashierPassword == null || defaultCashierPassword.isBlank()) {
+            return;
+        }
+        if (userRepository.findByUsername(defaultCashierUsername).isEmpty()) {
             UserRegistrationDTO cashierDto = new UserRegistrationDTO(
-                    "cashier1",
-                    "cashier1@example.com",
-                    "Alogo.situ24",
+                    defaultCashierUsername,
+                    defaultCashierUsername.toLowerCase() + "@example.com",
+                    defaultCashierPassword,
                     "Kasir Satu",
                     "081234567891",
                     "CASHIER");
@@ -155,13 +191,12 @@ public class UserService {
             if (isPasswordValid(cashierDto.password())) {
                 User cashier = createUserWithRole(cashierDto, "CASHIER");
                 userRepository.save(cashier);
-                log.info("Default cashier 'cashier1' created successfully");
+                log.info("Default development cashier '{}' created", defaultCashierUsername);
             } else {
                 log.error("Failed to create default cashier: invalid password");
             }
         }
     }
-
 
     private boolean isPasswordValid(String password) {
         PasswordValidationService.PasswordValidationResult validation = passwordValidationService

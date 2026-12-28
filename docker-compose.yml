@@ -8,8 +8,11 @@ services:
       - "${PORT:-8080}:8080"
     environment:
       APP_BASE_URL: "${APP_BASE_URL:-http://localhost:8080}"
-      JWT_SECRET: "${JWT_SECRET:-footballtix-dev-jwt-secret-key-change-me-in-production-min-64-bytes-hs512}"
+      # Leave empty in local dev to generate an ephemeral SecureRandom 512-bit key; set a >=64-char secret in production
+      JWT_SECRET: "${JWT_SECRET:-}"
       JWT_EXPIRATION: "${JWT_EXPIRATION:-86400000}"
+      H2_CONSOLE_ENABLED: "${H2_CONSOLE_ENABLED:-false}"
+      APP_SEED_DEFAULT_USERS: "${APP_SEED_DEFAULT_USERS:-true}"
       CORS_ALLOWED_ORIGINS: "${CORS_ALLOWED_ORIGINS:-http://localhost:8080,http://localhost:3000}"
       GOOGLE_CLIENT_ID: "${GOOGLE_CLIENT_ID:-}"
       MIDTRANS_SERVER_KEY: "${MIDTRANS_SERVER_KEY:-}"

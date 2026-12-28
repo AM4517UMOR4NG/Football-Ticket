@@ -36,6 +36,9 @@ public class User {
     @Column(name = "google_id", unique = true)
     private String googleId;
 
+    @Column(name = "token_version")
+    private Integer tokenVersion = 0;
+
     @OneToMany(mappedBy = "user", cascade = CascadeType.ALL)
     @com.fasterxml.jackson.annotation.JsonIgnore
     private java.util.List<com.example.ticketbooking.entity.Booking> bookings;
@@ -45,6 +48,10 @@ public class User {
 
     @Column(name = "updated_at")
     private LocalDateTime updatedAt = LocalDateTime.now();
+
+    public int getSafeTokenVersion() {
+        return tokenVersion != null ? tokenVersion : 0;
+    }
 
     // Default constructor (required by Hibernate)
     public User() {

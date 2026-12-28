@@ -1279,20 +1279,20 @@ async function loadAdminLeagues() {
 
         leaguesTbody.innerHTML = leagues.map(l => `
             <tr class="hover:bg-gray-50">
-                <td class="px-4 py-2">${l.id}</td>
-                <td class="px-4 py-2">${l.name}</td>
-                <td class="px-4 py-2">${l.country}</td>
+                <td class="px-4 py-2">${escapeHtml(l.id)}</td>
+                <td class="px-4 py-2">${escapeHtml(l.name)}</td>
+                <td class="px-4 py-2">${escapeHtml(l.country)}</td>
                 <td class="px-4 py-2">
                     <span class="px-2 py-1 rounded-full text-xs ${l.status === 'ACTIVE' ? 'bg-green-100 text-green-800' : 'bg-gray-100 text-gray-800'}">
-                        ${l.status}
+                        ${escapeHtml(l.status)}
                     </span>
                 </td>
-                <td class="px-4 py-2">${l.foundedYear}</td>
-                <td class="px-4 py-2">${l.totalTeams}</td>
+                <td class="px-4 py-2">${escapeHtml(l.foundedYear)}</td>
+                <td class="px-4 py-2">${escapeHtml(l.totalTeams)}</td>
             </tr>
         `).join('');
     } catch (err) {
-        leaguesTbody.innerHTML = `<tr><td colspan="6" class="text-center py-4 text-red-600">Error: ${err.message}</td></tr>`;
+        leaguesTbody.innerHTML = `<tr><td colspan="6" class="text-center py-4 text-red-600">Error: ${escapeHtml(err.message)}</td></tr>`;
     }
 }
 
