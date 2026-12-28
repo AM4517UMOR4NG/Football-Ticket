@@ -1,9 +1,10 @@
 document.addEventListener('DOMContentLoaded', function() {
     console.log('Cashier Dashboard loaded');
 
-    // Gatekeeping: only CASHIER role can view this page
+    // Gatekeeping: CASHIER or ADMIN role can view this page
     const role = (localStorage.getItem('userRole') || '').toUpperCase();
-    if (role !== 'CASHIER') {
+    const token = localStorage.getItem('accessToken') || localStorage.getItem('jwtToken');
+    if (!token || (role !== 'CASHIER' && role !== 'ADMIN')) {
         // Block UI and redirect away
         const blocker = document.createElement('div');
         blocker.style.cssText = 'position:fixed;inset:0;display:flex;align-items:center;justify-content:center;background:rgba(0,0,0,.6);z-index:9999;';
@@ -11,7 +12,7 @@ document.addEventListener('DOMContentLoaded', function() {
             <div style="background:#fff;border-radius:16px;padding:24px 28px;max-width:420px;width:90%;box-shadow:0 12px 30px rgba(0,0,0,.2);text-align:center;">
                 <div style="display:flex;align-items:center;justify-content:center;width:56px;height:56px;border-radius:50%;background:#fee2e2;color:#dc2626;margin:0 auto 12px;">⚠️</div>
                 <h3 style="margin:0 0 6px;font-size:18px;font-weight:700;color:#111827;">Akses Ditolak</h3>
-                <p style="margin:0;color:#6b7280;font-size:14px;">Halaman ini khusus kasir. Anda akan diarahkan ke beranda...</p>
+                <p style="margin:0;color:#6b7280;font-size:14px;">Halaman ini khusus kasir atau admin. Anda akan diarahkan ke beranda...</p>
             </div>
         `;
         document.body.appendChild(blocker);
@@ -22,13 +23,19 @@ document.addEventListener('DOMContentLoaded', function() {
     // Load initial data
     loadBookings();
 
-    // Add event listeners for search functionality
-    document.getElementById('search-btn').addEventListener('click', handleSearch);
-    document.getElementById('refresh-btn').addEventListener('click', loadBookings);
-    document.getElementById('search-reference').addEventListener('keypress', function(e) {
+    // Add event listeners for search functionality and quick actions
+    const newSaleBtn = document.getElementById('new-sale-btn');
+    if (newSaleBtn) {
+        newSaleBtn.addEventListener('click', () => {
+            window.location.href = 'book-tickets.html';
+        });
+    }
+    document.getElementById('search-btn')?.addEventListener('click', handleSearch);
+    document.getElementById('refresh-btn')?.addEventListener('click', loadBookings);
+    document.getElementById('search-reference')?.addEventListener('keypress', function(e) {
         if (e.key === 'Enter') handleSearch();
     });
-    document.getElementById('status-filter').addEventListener('change', handleSearch);
+    document.getElementById('status-filter')?.addEventListener('change', handleSearch);
 });
 
 function loadBookings() {
@@ -61,42 +68,34 @@ function loadBookings() {
         
         // Populate metrics and modern list
         renderMetrics(window.allBookings);
-        renderSalesList(window.allBookings);
-        setText('total-count', `${(window.allBookings || []).length} tiket`);
+        handleSearch();
     })
     .catch(error => {
         console.error('Error fetching real bookings:', error);
         const salesEmpty = document.getElementById('sales-empty');
-        if (salesEmpty) salesEmpty.textContent = `Error: ${error.message}`;
+        if (salesEmpty) {
+            salesEmpty.textContent = `Error: ${error.message}`;
+            salesEmpty.classList.remove('hidden');
+        }
         setText('total-count', '0 tiket');
         showToast(error.message || 'Failed to load data', true);
     });
 }
 
 function handleSearch() {
-    const searchRef = document.getElementById('search-reference').value.trim();
-    const statusFilter = document.getElementById('status-filter').value;
-    const token = localStorage.getItem('accessToken') || localStorage.getItem('jwtToken');
+    const searchRef = (document.getElementById('search-reference')?.value || '').trim().toLowerCase();
+    const statusFilter = document.getElementById('status-filter')?.value || '';
 
-    if (searchRef) {
-        // Search by booking reference in mock data
-        const filteredBookings = (window.allBookings || []).filter(booking => 
-            booking.bookingReference.toLowerCase().includes(searchRef.toLowerCase())
-        );
-        renderSalesList(filteredBookings);
-        setText('total-count', `${filteredBookings.length} tiket`);
-    } else if (statusFilter) {
-        // Filter by status in mock data
-        const filteredBookings = (window.allBookings || []).filter(booking => 
-            booking.status === statusFilter
-        );
-        renderSalesList(filteredBookings);
-        setText('total-count', `${filteredBookings.length} tiket`);
-    } else {
-        // Show all bookings
-        renderSalesList(window.allBookings || []);
-        setText('total-count', `${(window.allBookings || []).length} tiket`);
-    }
+    const filteredBookings = (window.allBookings || []).filter(booking => {
+        const ref = String(booking.bookingReference || '').toLowerCase();
+        const title = String(booking.eventTitle || '').toLowerCase();
+        const matchesSearch = !searchRef || ref.includes(searchRef) || title.includes(searchRef);
+        const matchesStatus = !statusFilter || booking.status === statusFilter;
+        return matchesSearch && matchesStatus;
+    });
+
+    renderSalesList(filteredBookings);
+    setText('total-count', `${filteredBookings.length} tiket`);
 }
 
 function renderMetrics(bookings) {
@@ -104,31 +103,41 @@ function renderMetrics(bookings) {
     const isSameDay = (d1, d2) => d1.getFullYear() === d2.getFullYear() && d1.getMonth() === d2.getMonth() && d1.getDate() === d2.getDate();
 
     let salesToday = 0;
+    let totalRevenue = 0;
     let ticketsSold = 0;
-    let transactions = bookings.length;
+    let validTransactions = 0;
     let activeMatches = new Set();
 
-    bookings.forEach(b => {
+    (bookings || []).forEach(b => {
+        const status = (b.status || '').toUpperCase();
+        const isCancelled = status === 'CANCELLED';
+        const amount = Number(b.totalAmount || 0);
         const date = b.bookingDate ? new Date(b.bookingDate) : null;
-        if (date && isSameDay(today, date)) {
-            salesToday += Number(b.totalAmount || 0);
+
+        if (!isCancelled) {
+            validTransactions++;
+            totalRevenue += amount;
+            if (date && !isNaN(date.getTime()) && isSameDay(today, date)) {
+                salesToday += amount;
+            }
+            ticketsSold += Number(b.numberOfTickets || 0);
         }
-        ticketsSold += Number(b.numberOfTickets || 0);
-        if (b.status === 'CONFIRMED' || b.status === 'PENDING') {
+
+        if (status === 'CONFIRMED' || status === 'PENDING') {
             activeMatches.add(b.eventTitle || 'Match');
         }
     });
 
-    const avgAmount = transactions ? salesToday / transactions : 0;
+    const avgAmount = validTransactions > 0 ? totalRevenue / validTransactions : 0;
 
     setText('sales-today', formatCurrency(salesToday));
-    setText('sales-compare', '+0% dari kemarin'); // placeholder
+    setText('sales-compare', `${validTransactions} transaksi aktif/selesai`);
     setText('tickets-sold', ticketsSold.toString());
     setText('tickets-left', '');
-    setText('transactions-count', transactions.toString());
+    setText('transactions-count', validTransactions.toString());
     setText('avg-amount', `Rata-rata ${formatCurrency(avgAmount)}`);
     setText('active-matches', activeMatches.size.toString());
-    setText('upcoming-matches', `${Math.max(0, activeMatches.size - 0)} aktif`);
+    setText('upcoming-matches', `${activeMatches.size} aktif`);
 }
 
 function renderSalesList(bookings) {
@@ -146,8 +155,15 @@ function renderSalesList(bookings) {
 
     if (!Array.isArray(bookings) || bookings.length === 0) {
         console.log('No bookings to display');
-        if (empty) empty.textContent = 'Belum ada penjualan.';
+        if (empty) {
+            empty.textContent = 'Belum ada penjualan.';
+            empty.classList.remove('hidden');
+        }
         return;
+    }
+
+    if (empty) {
+        empty.classList.add('hidden');
     }
 
     console.log(`Rendering ${bookings.length} bookings`);
@@ -158,6 +174,8 @@ function renderSalesList(bookings) {
         const dateStr = b.bookingDate ? formatDateTime(b.bookingDate) : '-';
         const statusBadge = getStatusBadge(b.status);
         const pricePerTicket = b.numberOfTickets > 0 ? (b.totalAmount / b.numberOfTickets) : 0;
+        const safeRef = escapeHtml(b.bookingReference || '');
+        const isPending = (b.status || '').toUpperCase() === 'PENDING';
         
         row.innerHTML = `
             <div class="flex items-start justify-between">
@@ -172,7 +190,7 @@ function renderSalesList(bookings) {
                         </div>
                         <div class="grid grid-cols-1 md:grid-cols-2 gap-4 text-sm text-gray-600">
                             <div>
-                                <p><span class="font-medium">Booking Ref:</span> ${escapeHtml(b.bookingReference || '-')}</p>
+                                <p><span class="font-medium">Booking Ref:</span> ${safeRef || '-'}</p>
                                 <p><span class="font-medium">Tanggal:</span> ${dateStr}</p>
                             </div>
                             <div>
@@ -187,8 +205,9 @@ function renderSalesList(bookings) {
                         <p class="text-green-700 font-bold text-xl">${formatCurrency(b.totalAmount || 0)}</p>
                         <p class="text-green-600 text-sm">Total Pembayaran</p>
                     </div>
-                    <div class="mt-2">
-                        <button onclick="viewTicketDetails('${b.bookingReference}')" 
+                    <div class="mt-2 flex items-center justify-end gap-3">
+                        ${isPending && b.id ? `<button onclick="confirmBooking(${Number(b.id)})" class="px-3 py-1 bg-emerald-600 text-white hover:bg-emerald-700 rounded-md text-xs font-semibold">Konfirmasi</button>` : ''}
+                        <button onclick="viewTicketDetails('${safeRef}')" 
                                 class="text-blue-600 hover:text-blue-800 text-sm font-medium">
                             Lihat Detail →
                         </button>
@@ -200,6 +219,31 @@ function renderSalesList(bookings) {
     });
     
     console.log('Sales list rendered successfully');
+}
+
+async function confirmBooking(bookingId) {
+    if (!bookingId) return;
+    if (!confirm('Konfirmasi pembayaran booking ini?')) return;
+
+    const token = localStorage.getItem('accessToken') || localStorage.getItem('jwtToken');
+    try {
+        const res = await fetch(`/api/bookings/${bookingId}/confirm`, {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json',
+                ...(token ? { 'Authorization': `Bearer ${token}` } : {})
+            }
+        });
+        if (!res.ok) {
+            const errData = await res.json().catch(() => ({}));
+            throw new Error(errData.error || errData.message || `Gagal konfirmasi (HTTP ${res.status})`);
+        }
+        showToast('Booking berhasil dikonfirmasi!');
+        loadBookings();
+    } catch (error) {
+        console.error('Error confirming booking:', error);
+        showToast(error.message || 'Gagal mengonfirmasi booking', true);
+    }
 }
 
 // Simple toast used for notifications
@@ -237,25 +281,26 @@ function getStatusBadge(status) {
         COMPLETED: 'bg-blue-100 text-blue-700'
     };
     const cls = map[s] || 'bg-gray-100 text-gray-700';
-    return `<span class="px-2 py-0.5 text-xs rounded-full ${cls}">${s || 'UNKNOWN'}</span>`;
+    return `<span class="px-2 py-0.5 text-xs rounded-full ${cls}">${escapeHtml(s || 'UNKNOWN')}</span>`;
 }
 
 function escapeHtml(str) {
-    return String(str).replace(/[&<>"]/g, s => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[s]));
+    return String(str).replace(/[&<>"']/g, s => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[s]));
 }
 
 function viewTicketDetails(bookingReference) {
-    // Find booking in mock data
     const booking = (window.allBookings || []).find(b => b.bookingReference === bookingReference);
     
     if (booking) {
         showTicketModal(booking);
     } else {
-        alert('Tiket tidak ditemukan.');
+        showToast('Tiket tidak ditemukan.', true);
     }
 }
 
 function showTicketModal(booking) {
+    const safeRef = escapeHtml(booking.bookingReference || '');
+    const isPending = (booking.status || '').toUpperCase() === 'PENDING';
     const modal = document.createElement('div');
     modal.className = 'fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50';
     modal.innerHTML = `
@@ -274,7 +319,7 @@ function showTicketModal(booking) {
                 <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
                     <div class="bg-gray-50 rounded-lg p-4">
                         <h4 class="font-semibold text-gray-900 mb-2">Booking Information</h4>
-                        <p><span class="font-medium">Reference:</span> ${escapeHtml(booking.bookingReference || '-')}</p>
+                        <p><span class="font-medium">Reference:</span> ${safeRef || '-'}</p>
                         <p><span class="font-medium">Status:</span> ${getStatusBadge(booking.status)}</p>
                         <p><span class="font-medium">Tanggal Booking:</span> ${booking.bookingDate ? formatDateTime(booking.bookingDate) : '-'}</p>
                     </div>
@@ -301,7 +346,8 @@ function showTicketModal(booking) {
                         class="px-4 py-2 bg-gray-500 text-white rounded-lg hover:bg-gray-600">
                     Tutup
                 </button>
-                <button onclick="printTicket('${booking.bookingReference}')" 
+                ${isPending && booking.id ? `<button onclick="this.closest('.fixed').remove(); confirmBooking(${Number(booking.id)})" class="px-4 py-2 bg-emerald-600 text-white rounded-lg hover:bg-emerald-700">Konfirmasi Booking</button>` : ''}
+                <button onclick="printTicket('${safeRef}')" 
                         class="px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700">
                     Cetak Tiket
                 </button>
