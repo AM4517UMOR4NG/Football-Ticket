@@ -13,6 +13,8 @@ import com.google.api.client.googleapis.auth.oauth2.GoogleIdToken;
 import com.google.api.client.googleapis.auth.oauth2.GoogleIdTokenVerifier;
 import com.google.api.client.http.javanet.NetHttpTransport;
 import com.google.api.client.json.gson.GsonFactory;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
@@ -31,6 +33,8 @@ import java.util.Optional;
 @RestController
 @RequestMapping("/api/auth")
 public class AuthController {
+
+    private static final Logger logger = LoggerFactory.getLogger(AuthController.class);
 
     @Autowired
     private AuthenticationManager authenticationManager;
@@ -66,9 +70,10 @@ public class AuthController {
             return ResponseEntity.badRequest()
                     .body(new ApiResponse(false, ex.getMessage()));
         } catch (Exception ex) {
+            logger.error("Unexpected registration failure for username={}: {}", userDto.username(), ex.getMessage());
             securityAuditService.logRegistrationAttempt(userDto.username(), userDto.email(), clientIp, false);
             return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
-                    .body(new ApiResponse(false, "Registration failed: " + ex.getMessage()));
+                    .body(new ApiResponse(false, "Registration failed. Please try again later."));
         }
     }
 
@@ -145,13 +150,18 @@ public class AuthController {
     }
 
     @PostMapping("/google")
-    public ResponseEntity<?> authenticateWithGoogle(@RequestBody GoogleAuthRequest googleRequest,
+    public ResponseEntity<?> authenticateWithGoogle(@RequestBody(required = false) GoogleAuthRequest googleRequest,
             HttpServletRequest request) {
         String clientIp = getClientIpAddress(request);
 
         if (googleClientId == null || googleClientId.isBlank()) {
             return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE)
                     .body(new ApiResponse(false, "Google OAuth is not configured on this server"));
+        }
+
+        if (googleRequest == null || googleRequest.credential() == null || googleRequest.credential().isBlank()) {
+            return ResponseEntity.badRequest()
+                    .body(new ApiResponse(false, "Google credential token is required"));
         }
 
         try {
@@ -190,9 +200,10 @@ public class AuthController {
             return ResponseEntity.ok(loginResponse);
 
         } catch (Exception ex) {
+            logger.error("Google authentication error: {}", ex.getMessage());
             securityAuditService.logLoginAttempt("google-auth", clientIp, false);
             return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
-                    .body(new ApiResponse(false, "Google authentication failed: " + ex.getMessage()));
+                    .body(new ApiResponse(false, "Google authentication failed. Please try again."));
         }
     }
 
@@ -211,12 +222,23 @@ public class AuthController {
             return userRepository.save(existingUser);
         }
 
-        // 3. Create new user
+        // 3. Create new user with a guaranteed-unique username
+        String prefix = email.split("@")[0].replaceAll("[^a-zA-Z0-9_]", "");
+        if (prefix.isEmpty()) {
+            prefix = "user";
+        }
+        String baseUsername = prefix + "_g" + googleId.substring(0, Math.min(4, googleId.length()));
+        String candidate = baseUsername;
+        int suffix = 1;
+        while (userRepository.findByUsername(candidate).isPresent()) {
+            candidate = baseUsername + "_" + suffix++;
+        }
+
         User newUser = new User();
         newUser.setGoogleId(googleId);
         newUser.setEmail(email);
         newUser.setFullName(fullName != null ? fullName : email.split("@")[0]);
-        newUser.setUsername(email.split("@")[0] + "_g" + googleId.substring(0, Math.min(4, googleId.length())));
+        newUser.setUsername(candidate);
         newUser.setPassword(null); // No password for Google-only users
         newUser.setRole("USER");
         return userRepository.save(newUser);
