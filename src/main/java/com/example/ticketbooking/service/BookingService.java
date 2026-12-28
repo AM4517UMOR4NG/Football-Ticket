@@ -173,6 +173,10 @@ public class BookingService {
         if (booking.getStatus() == Booking.BookingStatus.COMPLETED) {
             throw new IllegalArgumentException("Cannot cancel a completed booking");
         }
+        if (!isAdmin && booking.getEvent() != null && booking.getEvent().getEventDate() != null
+                && booking.getEvent().getEventDate().isBefore(LocalDateTime.now())) {
+            throw new IllegalArgumentException("Cannot cancel a booking for an event that has already started");
+        }
         booking.setStatus(Booking.BookingStatus.CANCELLED);
         if (booking.getEvent() != null && booking.getEvent().getId() != null) {
             Event event = eventRepository.findByIdForUpdate(booking.getEvent().getId())

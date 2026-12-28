@@ -113,7 +113,8 @@ public class RateLimitFilter extends OncePerRequestFilter {
     private boolean isAuthenticationEndpoint(String path) {
         return "/api/auth/login".equals(path) ||
                 "/api/auth/register".equals(path) ||
-                "/api/auth/google".equals(path);
+                "/api/auth/google".equals(path) ||
+                "/api/profile/change-password".equals(path);
     }
 
     private boolean isRateLimitExceeded(String bucketKey, int perMinuteLimit, int perHourLimit) {

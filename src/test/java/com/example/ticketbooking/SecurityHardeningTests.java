@@ -338,7 +338,11 @@ class SecurityHardeningTests {
                 .andExpect(jsonPath("$.message").value("Invalid username or password"))
                 .andExpect(header().string("X-Content-Type-Options", "nosniff"))
                 .andExpect(header().string("X-Frame-Options", "SAMEORIGIN"))
-                .andExpect(header().string("Referrer-Policy", "strict-origin-when-cross-origin"));
+                .andExpect(header().string("Referrer-Policy", "strict-origin-when-cross-origin"))
+                .andExpect(header().string("Content-Security-Policy",
+                        "base-uri 'self'; form-action 'self'; object-src 'none'; frame-ancestors 'self'"))
+                .andExpect(header().string("Permissions-Policy",
+                        "camera=(), microphone=(), geolocation=(), payment=(self)"));
     }
 
     @Test

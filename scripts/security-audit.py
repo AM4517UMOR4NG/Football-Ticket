@@ -529,6 +529,27 @@ class SecurityAuditor:
                         "Require ADMIN or CASHIER roles on /api/admin/** and /api/cashier/** routes.",
                     )
 
+            has_csp = "contentSecurityPolicy" in sec_text
+            has_perm_policy = "Permissions-Policy" in sec_text
+            has_hsts = "httpStrictTransportSecurity" in sec_text
+            self.add_control(
+                "CTRL-SEC-HEADERS",
+                "CONFIG",
+                has_csp and has_perm_policy and has_hsts,
+                "SecurityConfig sets CSP, HSTS, Permissions-Policy, Referrer-Policy, and Frame-Options",
+            )
+            if not (has_csp and has_perm_policy and has_hsts):
+                self.add_finding(
+                    "CFG-010",
+                    "CONFIG",
+                    "MEDIUM",
+                    sec_cfg,
+                    1,
+                    "Missing defense-in-depth HTTP security headers (CSP / Permissions-Policy / HSTS)",
+                    "Expected contentSecurityPolicy, Permissions-Policy, and httpStrictTransportSecurity in SecurityConfig.",
+                    "Configure CSP, Permissions-Policy, and HSTS headers in SecurityConfig.filterChain.",
+                )
+
         cors_cfg = self.repo_root / "src/main/java/com/example/ticketbooking/config/CorsConfig.java"
         if cors_cfg.exists():
             cors_text = self.read_text(cors_cfg) or ""
