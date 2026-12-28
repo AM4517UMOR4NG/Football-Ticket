@@ -27,6 +27,9 @@ public class MidtransService {
     @Value("${midtrans.is-production:false}")
     private boolean isProduction;
 
+    @Value("${app.base-url:http://localhost:8080}")
+    private String appBaseUrl;
+
     private MidtransSnapApi snapApi;
     private com.midtrans.service.MidtransCoreApi coreApi;
 
@@ -55,6 +58,10 @@ public class MidtransService {
         return snapApi != null && coreApi != null;
     }
 
+    public boolean isProduction() {
+        return isProduction;
+    }
+
     public org.json.JSONObject checkTransactionStatus(String orderId) throws MidtransError {
         if (coreApi == null) {
             throw new IllegalStateException("Midtrans Core API is not configured");
@@ -71,7 +78,7 @@ public class MidtransService {
         // Transaction details
         Map<String, String> transactionDetails = new HashMap<>();
         transactionDetails.put("order_id", booking.getBookingReference());
-        transactionDetails.put("gross_amount", String.valueOf(booking.getTotalAmount().intValue()));
+        transactionDetails.put("gross_amount", String.valueOf(booking.getTotalAmount().longValue()));
         params.put("transaction_details", transactionDetails);
 
         // Customer details
@@ -88,15 +95,18 @@ public class MidtransService {
         List<Map<String, String>> itemDetails = new ArrayList<>();
         Map<String, String> item = new HashMap<>();
         item.put("id", "TICKET-" + booking.getEvent().getId());
-        item.put("price", String.valueOf(booking.getEvent().getPrice().intValue()));
+        item.put("price", String.valueOf(booking.getEvent().getPrice().longValue()));
         item.put("quantity", String.valueOf(booking.getNumberOfTickets()));
         item.put("name", truncate(booking.getEvent().getTitle(), 50));
         itemDetails.add(item);
         params.put("item_details", itemDetails);
 
         // Callbacks
+        String normalizedBaseUrl = appBaseUrl != null && appBaseUrl.endsWith("/")
+                ? appBaseUrl.substring(0, appBaseUrl.length() - 1)
+                : (appBaseUrl != null ? appBaseUrl : "http://localhost:8080");
         Map<String, String> callbacks = new HashMap<>();
-        callbacks.put("finish", "http://localhost:8080/bookings.html");
+        callbacks.put("finish", normalizedBaseUrl + "/bookings.html");
         params.put("callbacks", callbacks);
 
         logger.info("Creating Snap transaction for order: {}", booking.getBookingReference());
