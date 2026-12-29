@@ -91,7 +91,7 @@ class SecurityHardeningTests {
         String bobToken = loginAndGetToken(bob.getUsername(), "Strong#Pass92");
         String cashierToken = loginAndGetToken("cashier1", "Alogo.situ24");
 
-        Event event = eventRepository.findAll().get(0);
+        Event event = findBookableActiveEvent();
         int seatsBefore = event.getAvailableSeats();
 
         String bookingBody = objectMapper.writeValueAsString(Map.of(
@@ -183,7 +183,7 @@ class SecurityHardeningTests {
     void midtransWebhookEnforcesSha512SignatureAndAmountIntegrity() throws Exception {
         User buyer = registerAndFetchUser("buyer", "Strong#Pass92");
         String buyerToken = loginAndGetToken(buyer.getUsername(), "Strong#Pass92");
-        Event event = eventRepository.findAll().get(0);
+        Event event = findBookableActiveEvent();
 
         String bookingBody = objectMapper.writeValueAsString(Map.of(
                 "eventId", event.getId(),
@@ -350,7 +350,7 @@ class SecurityHardeningTests {
         User buyer = registerAndFetchUser("term", "Strong#Pass92");
         String buyerToken = loginAndGetToken(buyer.getUsername(), "Strong#Pass92");
         String adminToken = loginAndGetToken("Alogo12", "Alogo.situ24");
-        Event event = eventRepository.findAll().get(0);
+        Event event = findBookableActiveEvent();
 
         // 1. ResourceNotFoundException returns 404 (not 400)
         mockMvc.perform(get("/api/admin/users/9999999")
@@ -545,6 +545,17 @@ class SecurityHardeningTests {
 
     @Autowired
     private org.springframework.context.ApplicationContext applicationContext;
+
+    private Event findBookableActiveEvent() {
+        return eventRepository.findAll().stream()
+                .filter(e -> e.getStatus() == Event.EventStatus.ACTIVE
+                        && e.getEventDate() != null
+                        && e.getEventDate().isAfter(java.time.LocalDateTime.now())
+                        && e.getAvailableSeats() != null
+                        && e.getAvailableSeats() >= 10)
+                .findFirst()
+                .orElseThrow();
+    }
 
     private User registerAndFetchUser(String prefix, String password) throws Exception {
         String suffix = UUID.randomUUID().toString().substring(0, 6);

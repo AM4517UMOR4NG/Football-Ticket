@@ -51,9 +51,48 @@ class TicketBookingApplicationTests {
 	void flywaySchemaMigrationAppliedAndValidated() {
 		MigrationInfo current = flyway.info().current();
 		assertThat(current).isNotNull();
-		assertThat(current.getVersion().getVersion()).isEqualTo("1");
-		assertThat(current.getScript()).isEqualTo("V1__init_schema.sql");
+		assertThat(current.getVersion().getVersion()).isEqualTo("2");
+		assertThat(current.getScript()).isEqualTo("V2__add_booking_idempotency_key.sql");
 		assertThat(current.getState().isApplied()).isTrue();
+		assertThat(flyway.info().applied().length).isGreaterThanOrEqualTo(2);
+	}
+
+	@Test
+	void actuatorHealthProbesAndRequestCorrelationHeadersWorkSafely() throws Exception {
+		// Minimal health probe returns UP without exposing internal component details
+		mockMvc.perform(get("/actuator/health"))
+				.andExpect(status().isOk())
+				.andExpect(jsonPath("$.status").value("UP"))
+				.andExpect(jsonPath("$.components").doesNotExist())
+				.andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.header()
+						.exists("X-Request-Id"));
+
+		// Kubernetes/Docker liveness and readiness probes
+		mockMvc.perform(get("/actuator/health/liveness"))
+				.andExpect(status().isOk())
+				.andExpect(jsonPath("$.status").value("UP"));
+
+		mockMvc.perform(get("/actuator/health/readiness"))
+				.andExpect(status().isOk())
+				.andExpect(jsonPath("$.status").value("UP"));
+
+		// Sensitive actuator endpoints remain blocked
+		mockMvc.perform(get("/actuator/env"))
+				.andExpect(status().isUnauthorized());
+
+		// Valid X-Request-Id is echoed back verbatim
+		mockMvc.perform(get("/api/events").header("X-Request-Id", "trace-demo-123"))
+				.andExpect(status().isOk())
+				.andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.header()
+						.string("X-Request-Id", "trace-demo-123"));
+
+		// Unsafe/malformed X-Request-Id is rejected and replaced with a generated safe correlation ID
+		MvcResult sanitizedRes = mockMvc.perform(get("/api/events")
+						.header("X-Request-Id", "bad id with spaces;inject=1"))
+				.andExpect(status().isOk())
+				.andReturn();
+		String echoedId = sanitizedRes.getResponse().getHeader("X-Request-Id");
+		assertThat(echoedId).isNotNull().matches("^[a-f0-9]{16}$");
 	}
 
 	@Test

@@ -4,6 +4,21 @@ All notable changes to FootballTix are documented in this file.
 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.3.0] - 2026-12-28
+
+### Added
+- Per-user `Idempotency-Key` support on `POST /api/bookings` (`X-Idempotent-Replayed: true` on safe retries, `409 Conflict` on payload mismatch, race-safe locking + unique DB constraint) backed by Flyway migration `V2__add_booking_idempotency_key.sql` and wired into `book-tickets.js`.
+- Architecture Decision Record `docs/adr/004-idempotent-booking-and-flyway-migrations.md` and updated OpenAPI contract in `docs/openapi.yaml`.
+- Spring Boot Actuator minimal health, liveness, and readiness probes (`/actuator/health`, `/actuator/health/liveness`, `/actuator/health/readiness`, `/actuator/info` with `show-details=never`) integrated into `Dockerfile` and `docker-compose.yml` healthchecks.
+- `RequestCorrelationFilter` propagating or generating sanitized `X-Request-Id` headers across SLF4J MDC console logs, HTTP responses, CORS exposed headers, and `GlobalExceptionHandler` JSON error bodies.
+- Live **PostgreSQL 16 + Flyway Integration** job (`postgres:16-alpine` service container), **Docker Image Build** verification job, and **JaCoCo coverage summary** in `.github/workflows/ci.yml`.
+- Automated weekly dependency updates via `.github/dependabot.yml` (Maven, GitHub Actions, Docker).
+- Upgraded `scripts/security-audit.py` to 24 static controls with `CTRL-FLYWAY-VALIDATE` and `CTRL-ACTUATOR-SAFE`.
+
+### Changed
+- Deduplicated over 120 KB of legacy discarded `<nav>` / `<footer>` shell markup across 16 `layout.js`-managed HTML pages and removed duplicate inline CSS from `contactus.html`, making Java the #1 language across the repository.
+- Hardened test event queries in `SecurityHardeningTests` to be independent of PostgreSQL MVCC physical tuple ordering.
+
 ## [1.2.0] - 2026-12-28
 
 ### Added
