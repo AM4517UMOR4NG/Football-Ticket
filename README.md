@@ -25,8 +25,8 @@
 </p>
 
 <p>
-  <a href="#core-features">Features</a> &bull;
   <a href="#preview">Preview</a> &bull;
+  <a href="#core-features">Features</a> &bull;
   <a href="#architecture">Architecture</a> &bull;
   <a href="#quick-start">Quick Start</a> &bull;
   <a href="#api-reference">API Reference</a> &bull;
@@ -35,6 +35,76 @@
 </p>
 
 </div>
+
+---
+
+## Preview
+
+<div align="center">
+  <img src="docs/assets/showcase.png" alt="FootballTix v1.6.0 Live UI Composite: Dark Mode Home, Paginated Match Catalog, Digital QR Pass, and Cashier Gate Check-In Desk" width="100%" />
+  <p><sub>Captured directly from a running <b>FootballTix v1.6.0</b> instance: matchday theming, server-side paginated fixtures, ZXing HMAC-SHA256 digital QR passes, and the Cashier Gate Check-In desk.</sub></p>
+</div>
+
+### Interface Gallery
+
+<table>
+  <tr>
+    <td width="50%" align="center" valign="top">
+      <img src="docs/assets/ui-home-dark.png" alt="FootballTix Dark Mode Matchday Home" width="100%" />
+      <br />
+      <sub><b>Dark Mode Matchday Home</b><br />High-contrast dark theme with live box office league and fixture counters.</sub>
+    </td>
+    <td width="50%" align="center" valign="top">
+      <img src="docs/assets/ui-home-light.png" alt="FootballTix Light Mode Box Office" width="100%" />
+      <br />
+      <sub><b>Light Mode Box Office</b><br />Daylight theme powered by the shared <code>layout.js</code> shell and persistent theme toggle.</sub>
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" align="center" valign="top">
+      <img src="docs/assets/ui-catalog.png" alt="FootballTix Paginated and Sorted Matches Catalog" width="100%" />
+      <br />
+      <sub><b>Paginated &amp; Sorted Matches Catalog</b><br />Server-side sorting, league filters, configurable page sizes, and Grid/List view switching.</sub>
+    </td>
+    <td width="50%" align="center" valign="top">
+      <img src="docs/assets/ui-checkout.png" alt="FootballTix Ticket Checkout and Seat Allocation" width="100%" />
+      <br />
+      <sub><b>Ticket Checkout &amp; Live Seat Counts</b><br />Real-time remaining seat availability and order summary backed by <code>PESSIMISTIC_WRITE</code> locks.</sub>
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" align="center" valign="top">
+      <img src="docs/assets/ui-qr-pass.png" alt="FootballTix My Bookings and HMAC-SHA256 Digital QR Pass" width="100%" />
+      <br />
+      <sub><b>My Bookings &amp; Digital QR Pass</b><br />Downloadable ISO/IEC 18004 ZXing PNG ticket passes signed with HMAC-SHA256.</sub>
+    </td>
+    <td width="50%" align="center" valign="top">
+      <img src="docs/assets/ui-cashier.png" alt="FootballTix Cashier Gate QR Check-In Desk" width="100%" />
+      <br />
+      <sub><b>Cashier Gate Check-In Desk</b><br />Live box office KPIs, HMAC QR verification with anti-replay locking, and sanitized CSV export.</sub>
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" align="center" valign="top">
+      <img src="docs/assets/ui-admin.png" alt="FootballTix Admin Analytics Dashboard" width="100%" />
+      <br />
+      <sub><b>Admin Analytics Dashboard</b><br />Real-time user and booking charts alongside league/match CRUD, maintenance mode, and JWT revocation.</sub>
+    </td>
+    <td width="50%" align="center" valign="top">
+      <img src="docs/assets/ui-swagger.png" alt="FootballTix Interactive OpenAPI 3 Swagger UI" width="100%" />
+      <br />
+      <sub><b>Interactive OpenAPI 3 / Swagger UI</b><br />Built-in OAS 3.1 explorer with JWT Bearer auth (disabled by default in <code>prod</code>).</sub>
+    </td>
+  </tr>
+</table>
+
+### Role Workspaces
+
+| Role | Capabilities | Pages |
+| --- | --- | --- |
+| **`USER`** | Search, sort, and page through fixtures across 6 seeded leagues, manage wishlist, reserve (with `Idempotency-Key` retry protection) and cancel tickets, pay via Midtrans Snap, download HMAC-signed QR passes, manage profile and password | `index.html`, `events.html`, `book-tickets.html`, `bookings.html`, `profile.html` |
+| **`CASHIER`** | Look up reservations by booking reference, filter by status, confirm counter payments, verify HMAC-signed matchday QR passes at the gate with anti-double-entry locking, and export sanitized CSV ledgers | `cashier-dashboard.html` |
+| **`ADMIN`** | Match and league CRUD, revenue and booking stats, user management, sanitized CSV booking exports, authenticated Prometheus metrics scraping (`/actuator/prometheus`), live security audit logs, maintenance mode (`503`), and global JWT revocation | `admin-dashboard.html`, `admin-profile.html` |
 
 ---
 
@@ -49,20 +119,6 @@
 - **Stateless Auth with Active Revocation**: HS512 JWTs with `User.tokenVersion` (immediately revoking old tokens on password change), global admin `force-logout-all`, and hardened Google OAuth2 sign-in (`emailVerified` enforcement plus protection against pre-account takeover and staff auto-linking).
 - **Production-Safe Defaults**: H2 console disabled by default (`H2_CONSOLE_ENABLED=false`), dev account seeding locked out in `prod`, fail-fast `JWT_SECRET` validation in `prod`, ephemeral 512-bit `SecureRandom` dev signing keys, and strict HTTP security headers (`CSP`, `HSTS`, `Permissions-Policy`, `X-Frame-Options`).
 - **Lean DRY Frontend**: 21 responsive HTML5 pages sharing a unified layout shell (`layout.js` / `window.FT`), compact vanilla ES6+ modules, XSS-safe DOM rendering, and automated JS syntax checks in CI.
-
----
-
-## Preview
-
-<div align="center">
-  <img src="docs/assets/showcase.png" alt="FootballTix Matchday Catalog, Digital QR Pass, and Live Analytics Showcase" width="100%" />
-</div>
-
-| Role | Capabilities | Pages |
-| --- | --- | --- |
-| **`USER`** | Search, sort, and page through fixtures across 6 seeded leagues, manage wishlist, reserve (with `Idempotency-Key` retry protection) and cancel tickets, pay via Midtrans Snap, download HMAC-signed QR passes, manage profile and password | `index.html`, `events.html`, `bookings.html`, `profile.html` |
-| **`CASHIER`** | Look up reservations by booking reference, filter by status, confirm counter payments, verify HMAC-signed matchday QR passes at the gate with anti-double-entry locking, and export sanitized CSV ledgers | `cashier-dashboard.html` |
-| **`ADMIN`** | Match and league CRUD, revenue and booking stats, user management, sanitized CSV booking exports, authenticated Prometheus metrics scraping (`/actuator/prometheus`), live security audit logs, maintenance mode (`503`), and global JWT revocation | `admin-dashboard.html`, `admin-profile.html` |
 
 ---
 
@@ -287,7 +343,7 @@ Football-Ticket
 │   └── PULL_REQUEST_TEMPLATE.md
 ├── docs/
 │   ├── adr/                   # Architecture Decision Records (001-006)
-│   ├── assets/                # Banner and UI showcase graphics
+│   ├── assets/                # v1.6.0 banner, hero showcase composite, and live UI screenshots
 │   ├── DEPLOYMENT.md          # Production deployment checklist
 │   └── openapi.yaml           # OpenAPI 3.0.3 specification
 ├── scripts/
