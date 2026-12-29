@@ -38,7 +38,7 @@ SPRING_DATASOURCE_PASSWORD=<strong-password>
 Build and run the multi-stage non-root Docker image:
 
 ```bash
-docker build -t footballtix:1.4.0 .
+docker build -t footballtix:1.5.0 .
 
 docker run -d \
   --name footballtix \
@@ -54,7 +54,7 @@ docker run -d \
   -e MIDTRANS_CLIENT_KEY="$MIDTRANS_CLIENT_KEY" \
   -e MIDTRANS_IS_PRODUCTION=true \
   -e TRUST_PROXY_HEADERS=true \
-  footballtix:1.4.0
+  footballtix:1.5.0
 ```
 
 ## 4. Reverse Proxy, TLS, and Health Probes
@@ -67,6 +67,7 @@ Terminate TLS at Nginx, Caddy, or a cloud load balancer in front of port `8080`:
   - General health: `GET /actuator/health`
   - Liveness probe: `GET /actuator/health/liveness`
   - Readiness probe: `GET /actuator/health/readiness`
+- Staff CSV booking exports (`GET /api/admin/bookings/export` and `GET /api/cashier/dashboard/bookings/export`) require authenticated `ADMIN` / `CASHIER` JWTs and sanitize all cells via `CsvSanitizer` against spreadsheet formula injection.
 
 ## 5. Pre-Release Verification
 
@@ -76,4 +77,4 @@ Run the full local CI suite before tagging a release:
 make check
 ```
 
-This runs Maven unit/integration tests with JaCoCo coverage (`./mvnw -B test`), static JS syntax validation (`node --check`), and the 24-control static security audit (`python3 scripts/security-audit.py --fail-on MEDIUM`).
+This runs Maven unit, `@DataJpaTest` repository slice, and integration tests with JaCoCo coverage (`./mvnw -B test`), static JS syntax validation (`node --check`), the 25-control static security audit (`python3 scripts/security-audit.py --fail-on MEDIUM`), and the Python auditor self-test suite (`scripts/test_security_audit.py`).
