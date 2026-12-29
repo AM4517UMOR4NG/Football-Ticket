@@ -149,7 +149,7 @@
         <dependency>
             <groupId>com.midtrans</groupId>
             <artifactId>java-library</artifactId>
-            <version>3.2.1</version>
+            <version>3.2.2</version>
         </dependency>
 
         <!-- ZXing for ISO/IEC 18004 QR Code ticket generation -->
