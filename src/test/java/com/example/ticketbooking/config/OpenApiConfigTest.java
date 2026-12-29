@@ -17,6 +17,9 @@ class OpenApiConfigTest {
         assertEquals("FootballTix REST API", api.getInfo().getTitle());
         assertEquals("1.6.0", api.getInfo().getVersion());
         assertEquals("MIT License", api.getInfo().getLicense().getName());
+        assertNotNull(api.getServers());
+        assertEquals(1, api.getServers().size());
+        assertEquals("/", api.getServers().get(0).getUrl());
 
         SecurityScheme scheme = api.getComponents().getSecuritySchemes().get(OpenApiConfig.BEARER_SCHEME_NAME);
         assertNotNull(scheme);

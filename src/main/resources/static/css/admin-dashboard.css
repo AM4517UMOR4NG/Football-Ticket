@@ -1,38 +1,48 @@
-/* Base styles */
-body {
-    font-family: 'Montserrat', sans-serif;
-    background: #f8fafc;
-}
-
-/* Admin badge */
+/* Admin Dashboard styles aligned with FootballTix theme tokens */
 .admin-badge {
-    background: #f59e42;
+    background: #0e9f57;
     color: #fff;
     padding: 0.25rem 0.75rem;
     border-radius: 9999px;
     font-weight: 600;
-    font-size: 0.9rem;
+    font-size: 0.85rem;
 }
 
 /* Table styles */
 .table th,
 .table td {
     padding: 0.75rem 1rem;
+    text-align: left;
 }
 
 .table th {
     background: #f3f4f6;
+    font-size: 0.75rem;
+    font-weight: 700;
+    letter-spacing: 0.05em;
+    text-transform: uppercase;
+    color: #4b5563;
 }
 
 .table tr:nth-child(even) {
     background: #f9fafb;
 }
 
-/* Stat card styles */
+html.dark .table th {
+    background: #1d2226;
+    color: #9ba3ab;
+}
+
+html.dark .table tr:nth-child(even) {
+    background: rgba(255, 255, 255, 0.02);
+}
+
+/* Stat card hover elevation */
 .stat-card {
-    transition: box-shadow 0.2s;
+    transition: transform 0.18s ease, box-shadow 0.18s ease, border-color 0.18s ease;
 }
 
 .stat-card:hover {
-    box-shadow: 0 8px 24px 0 rgba(59, 130, 246, 0.10);
+    transform: translateY(-2px);
+    box-shadow: 0 10px 24px -8px rgba(14, 159, 87, 0.16);
 }
