@@ -35,6 +35,35 @@ jobs:
       - name: Run unit and integration tests with JaCoCo coverage
         run: ./mvnw -B test
 
+      - name: Report Surefire test failures
+        if: failure()
+        run: |
+          python3 - <<'PY'
+          import pathlib, xml.etree.ElementTree as ET
+          reports = sorted(pathlib.Path("target/surefire-reports").glob("TEST-*.xml"))
+          found = 0
+          for report in reports:
+              root = ET.parse(report).getroot()
+              for tc in root.findall("testcase"):
+                  for tag in ("failure", "error"):
+                      node = tc.find(tag)
+                      if node is not None:
+                          found += 1
+                          cls = tc.attrib.get("classname", "")
+                          name = tc.attrib.get("name", "")
+                          ftype = node.attrib.get("type", tag)
+                          msg = " ".join((node.attrib.get("message") or "").split())
+                          if len(msg) > 550:
+                              msg = msg[:150] + " ... " + msg[-380:]
+                          frames = [ln.strip() for ln in (node.text or "").splitlines() if "com.example.ticketbooking" in ln]
+                          loc = frames[0] if frames else ""
+                          detail = f"{ftype}: {msg} || {loc}"[:900]
+                          if found <= 10:
+                              print(f"::error title={cls}#{name}::{detail}")
+          if found == 0:
+              print("::error title=Surefire::No failing TEST-*.xml entries found (possible build or startup error)")
+          PY
+
       - name: Publish JaCoCo coverage summary
         run: |
           python3 - <<'PY'
@@ -104,6 +133,35 @@ jobs:
           SPRING_DATASOURCE_USERNAME: footballtix
           SPRING_DATASOURCE_PASSWORD: footballtix_ci_pass
         run: ./mvnw -B test -Dspring.profiles.active=postgres
+
+      - name: Report Surefire test failures
+        if: failure()
+        run: |
+          python3 - <<'PY'
+          import pathlib, xml.etree.ElementTree as ET
+          reports = sorted(pathlib.Path("target/surefire-reports").glob("TEST-*.xml"))
+          found = 0
+          for report in reports:
+              root = ET.parse(report).getroot()
+              for tc in root.findall("testcase"):
+                  for tag in ("failure", "error"):
+                      node = tc.find(tag)
+                      if node is not None:
+                          found += 1
+                          cls = tc.attrib.get("classname", "")
+                          name = tc.attrib.get("name", "")
+                          ftype = node.attrib.get("type", tag)
+                          msg = " ".join((node.attrib.get("message") or "").split())
+                          if len(msg) > 550:
+                              msg = msg[:150] + " ... " + msg[-380:]
+                          frames = [ln.strip() for ln in (node.text or "").splitlines() if "com.example.ticketbooking" in ln]
+                          loc = frames[0] if frames else ""
+                          detail = f"{ftype}: {msg} || {loc}"[:900]
+                          if found <= 10:
+                              print(f"::error title={cls}#{name}::{detail}")
+          if found == 0:
+              print("::error title=Surefire::No failing TEST-*.xml entries found (possible build or startup error)")
+          PY
 
   docker-build:
     name: Docker Image Build

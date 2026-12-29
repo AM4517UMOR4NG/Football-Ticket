@@ -82,7 +82,13 @@ public class SecurityConfig {
                                 antMatcher(HttpMethod.GET, "/api/privacy-policy/**"),
                                 antMatcher(HttpMethod.GET, "/actuator/health"),
                                 antMatcher(HttpMethod.GET, "/actuator/health/**"),
-                                antMatcher(HttpMethod.GET, "/actuator/info")).permitAll()
+                                antMatcher(HttpMethod.GET, "/actuator/info"),
+                                antMatcher(HttpMethod.GET, "/swagger-ui.html"),
+                                antMatcher(HttpMethod.GET, "/swagger-ui/**"),
+                                antMatcher(HttpMethod.GET, "/v3/api-docs"),
+                                antMatcher(HttpMethod.GET, "/v3/api-docs/**")).permitAll()
+                        // Prometheus scrape endpoint strictly restricted to ADMIN role
+                        .requestMatchers(antMatcher(HttpMethod.GET, "/actuator/prometheus")).hasRole("ADMIN")
                         // Public authentication endpoints (verify requires valid JWT)
                         .requestMatchers(
                                 antMatcher(HttpMethod.POST, "/api/auth/login"),

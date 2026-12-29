@@ -46,6 +46,9 @@ public class BookingService {
     @Autowired
     private com.example.ticketbooking.security.SecurityAuditService securityAuditService;
 
+    @Autowired(required = false)
+    private com.example.ticketbooking.metrics.TicketingMetrics ticketingMetrics;
+
     @Value("${app.bookings.max-pending-per-user:5}")
     private int maxPendingPerUser;
 
@@ -149,6 +152,9 @@ public class BookingService {
             }
         }
 
+        if (ticketingMetrics != null) {
+            ticketingMetrics.recordBookingCreated(false);
+        }
         return new BookingCreationResult(dto, false);
     }
 
@@ -185,6 +191,9 @@ public class BookingService {
             throw new com.example.ticketbooking.exception.IdempotencyConflictException(
                     "Idempotency-Key was already used with a different booking payload");
         }
+        if (ticketingMetrics != null) {
+            ticketingMetrics.recordBookingCreated(true);
+        }
         return new BookingCreationResult(mapToDto(existing), true);
     }
 
@@ -218,6 +227,9 @@ public class BookingService {
         }
         if (expiredCount > 0) {
             logger.info("Expired {} stale PENDING booking(s) and restored seat inventory", expiredCount);
+            if (ticketingMetrics != null) {
+                ticketingMetrics.recordBookingsExpired(expiredCount);
+            }
         }
         return expiredCount;
     }
@@ -260,6 +272,9 @@ public class BookingService {
             eventRepository.save(event);
         }
         bookingRepository.save(booking);
+        if (ticketingMetrics != null) {
+            ticketingMetrics.recordBookingCancelled();
+        }
         return mapToDto(booking);
     }
 
@@ -337,6 +352,9 @@ public class BookingService {
         booking.setCheckedInBy(actor);
         bookingRepository.save(booking);
 
+        if (ticketingMetrics != null) {
+            ticketingMetrics.recordGateCheckIn(signatureVerified);
+        }
         if (securityAuditService != null) {
             securityAuditService.logAdminSecurityAction(
                     "TICKET_CHECKED_IN",

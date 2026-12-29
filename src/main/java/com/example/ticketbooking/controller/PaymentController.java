@@ -52,6 +52,9 @@ public class PaymentController {
     @Autowired
     private SecurityAuditService securityAuditService;
 
+    @Autowired(required = false)
+    private com.example.ticketbooking.metrics.TicketingMetrics ticketingMetrics;
+
     @Value("${midtrans.server-key:}")
     private String serverKey;
 
@@ -92,6 +95,7 @@ public class PaymentController {
 
         if (orderId.isBlank() || statusCode.isBlank() || grossAmount.isBlank()
                 || signatureKey.isBlank() || transactionStatus.isBlank()) {
+            if (ticketingMetrics != null) ticketingMetrics.recordPaymentWebhook("invalid_payload");
             return ResponseEntity.badRequest()
                     .body(Collections.singletonMap("status", "invalid_payload"));
         }
@@ -101,6 +105,7 @@ public class PaymentController {
                     "MIDTRANS_INVALID_SIGNATURE",
                     request.getRemoteAddr(),
                     "orderId=" + orderId);
+            if (ticketingMetrics != null) ticketingMetrics.recordPaymentWebhook("invalid_signature");
             logger.warn("Rejected Midtrans notification with invalid signature for orderId: {}", orderId);
             return ResponseEntity.status(HttpStatus.FORBIDDEN)
                     .body(Collections.singletonMap("status", "invalid_signature"));
@@ -112,6 +117,7 @@ public class PaymentController {
         Optional<Booking> bookingOpt = bookingRepository.findByBookingReferenceForUpdate(orderId);
         if (bookingOpt.isEmpty()) {
             logger.warn("Booking not found for orderId: {}", orderId);
+            if (ticketingMetrics != null) ticketingMetrics.recordPaymentWebhook("not_found");
             return ResponseEntity.status(HttpStatus.NOT_FOUND)
                     .body(Collections.singletonMap("status", "booking_not_found"));
         }
@@ -126,16 +132,19 @@ public class PaymentController {
                         "MIDTRANS_AMOUNT_MISMATCH",
                         request.getRemoteAddr(),
                         "orderId=" + orderId + ", expected=" + booking.getTotalAmount() + ", received=" + grossAmount);
+                if (ticketingMetrics != null) ticketingMetrics.recordPaymentWebhook("amount_mismatch");
                 return ResponseEntity.badRequest()
                         .body(Collections.singletonMap("status", "amount_mismatch"));
             }
         } catch (NumberFormatException ex) {
+            if (ticketingMetrics != null) ticketingMetrics.recordPaymentWebhook("invalid_amount");
             return ResponseEntity.badRequest()
                     .body(Collections.singletonMap("status", "invalid_amount"));
         }
 
         applyMidtransTransactionStatus(booking, transactionStatus, fraudStatus, paymentType);
         bookingRepository.save(booking);
+        if (ticketingMetrics != null) ticketingMetrics.recordPaymentWebhook(transactionStatus);
 
         return ResponseEntity.ok(Collections.singletonMap("status", "ok"));
     }

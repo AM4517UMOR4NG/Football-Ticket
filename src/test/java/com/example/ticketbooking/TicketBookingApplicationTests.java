@@ -9,6 +9,7 @@ import org.flywaydb.core.Flyway;
 import org.flywaydb.core.api.MigrationInfo;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.autoconfigure.actuate.observability.AutoConfigureObservability;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.http.MediaType;
@@ -23,6 +24,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 @SpringBootTest
 @AutoConfigureMockMvc
+@AutoConfigureObservability
 class TicketBookingApplicationTests {
 
 	@Autowired
@@ -159,5 +161,56 @@ class TicketBookingApplicationTests {
 						.content("{\"credential\":\"dummy-token\"}"))
 				.andExpect(status().isServiceUnavailable())
 				.andExpect(jsonPath("$.success").value(false));
+	}
+
+	@Test
+	void openApiDocsAndAdminGuardedPrometheusMetricsWork() throws Exception {
+		// Interactive OpenAPI 3 specification available in non-prod dev/test profile
+		mockMvc.perform(get("/v3/api-docs"))
+				.andExpect(status().isOk())
+				.andExpect(jsonPath("$.openapi").value(org.hamcrest.Matchers.startsWith("3.")))
+				.andExpect(jsonPath("$.info.title").value("FootballTix REST API"))
+				.andExpect(jsonPath("$.components.securitySchemes.bearerAuth.type").value("http"));
+
+		// Prometheus scrape endpoint must reject anonymous and non-ADMIN callers
+		mockMvc.perform(get("/actuator/prometheus"))
+				.andExpect(status().isUnauthorized());
+
+		String cashierLogin = "{\"username\":\"cashier1\",\"password\":\"Alogo.situ24\"}";
+		MvcResult cashierRes = mockMvc.perform(post("/api/auth/login")
+						.contentType(MediaType.APPLICATION_JSON)
+						.content(cashierLogin))
+				.andExpect(status().isOk())
+				.andReturn();
+		String cashierToken = objectMapper.readTree(cashierRes.getResponse().getContentAsString())
+				.get("accessToken").asText();
+
+		mockMvc.perform(get("/actuator/prometheus")
+						.header("Authorization", "Bearer " + cashierToken))
+				.andExpect(status().isForbidden());
+
+		// Authenticated ADMIN receives Prometheus exposition format with custom FootballTix metrics
+		String adminLogin = "{\"username\":\"Alogo12\",\"password\":\"Alogo.situ24\"}";
+		MvcResult adminRes = mockMvc.perform(post("/api/auth/login")
+						.contentType(MediaType.APPLICATION_JSON)
+						.content(adminLogin))
+				.andExpect(status().isOk())
+				.andReturn();
+		String adminToken = objectMapper.readTree(adminRes.getResponse().getContentAsString())
+				.get("accessToken").asText();
+
+		// Trigger an ADMIN CSV export so custom domain counters are exercised end-to-end
+		mockMvc.perform(get("/api/admin/bookings/export")
+						.header("Authorization", "Bearer " + adminToken))
+				.andExpect(status().isOk());
+
+		MvcResult promRes = mockMvc.perform(get("/actuator/prometheus")
+						.header("Authorization", "Bearer " + adminToken))
+				.andExpect(status().isOk())
+				.andReturn();
+		String body = promRes.getResponse().getContentAsString();
+		assertThat(body).contains("footballtix_bookings_placed_total");
+		assertThat(body).contains("footballtix_exports_csv_total");
+		assertThat(body).contains("application=\"footballtix\"");
 	}
 }
