@@ -53,46 +53,90 @@
         </div>
     </div>
 
-    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-10">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
 
         <!-- Statistic Cards -->
-        <div class="grid grid-cols-2 md:grid-cols-4 gap-6 mb-8">
-            <div class="bg-white rounded-xl p-6 shadow stat-card text-center">
-                <div class="text-3xl font-bold text-blue-700" id="stat-total-users">0</div>
-                <div class="text-gray-600">Total Users</div>
+        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5 mb-8">
+            <div class="bg-white dark:bg-[#161a1d] border border-gray-200/80 dark:border-[#242a2e] rounded-2xl p-5 shadow-sm stat-card flex items-start gap-4">
+                <div class="w-11 h-11 rounded-xl bg-indigo-50 dark:bg-indigo-500/15 text-indigo-600 dark:text-indigo-400 flex items-center justify-center text-lg shrink-0">
+                    <i class="fas fa-users" aria-hidden="true"></i>
+                </div>
+                <div>
+                    <div class="text-xs font-semibold uppercase tracking-wider text-gray-500 dark:text-gray-400">Total Users</div>
+                    <div class="text-3xl font-extrabold text-gray-900 dark:text-white mt-0.5 tabular-nums" id="stat-total-users">0</div>
+                    <div class="text-xs text-indigo-600 dark:text-indigo-400 font-medium mt-0.5">Registered accounts</div>
+                </div>
             </div>
-            <div class="bg-white rounded-xl p-6 shadow stat-card text-center">
-                <div class="text-3xl font-bold text-green-600" id="stat-total-bookings">0</div>
-                <div class="text-gray-600">Total Bookings</div>
+            <div class="bg-white dark:bg-[#161a1d] border border-gray-200/80 dark:border-[#242a2e] rounded-2xl p-5 shadow-sm stat-card flex items-start gap-4">
+                <div class="w-11 h-11 rounded-xl bg-blue-50 dark:bg-blue-500/15 text-blue-600 dark:text-blue-400 flex items-center justify-center text-lg shrink-0">
+                    <i class="fas fa-ticket-alt" aria-hidden="true"></i>
+                </div>
+                <div>
+                    <div class="text-xs font-semibold uppercase tracking-wider text-gray-500 dark:text-gray-400">Total Bookings</div>
+                    <div class="text-3xl font-extrabold text-gray-900 dark:text-white mt-0.5 tabular-nums" id="stat-total-bookings">0</div>
+                    <div class="text-xs text-blue-600 dark:text-blue-400 font-medium mt-0.5">All reservation records</div>
+                </div>
             </div>
-            <div class="bg-white rounded-xl p-6 shadow stat-card text-center">
-                <div class="text-3xl font-bold text-emerald-600" id="stat-confirmed-bookings">0</div>
-                <div class="text-gray-600">Confirmed Bookings</div>
+            <div class="bg-white dark:bg-[#161a1d] border border-gray-200/80 dark:border-[#242a2e] rounded-2xl p-5 shadow-sm stat-card flex items-start gap-4">
+                <div class="w-11 h-11 rounded-xl bg-emerald-50 dark:bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 flex items-center justify-center text-lg shrink-0">
+                    <i class="fas fa-check-circle" aria-hidden="true"></i>
+                </div>
+                <div>
+                    <div class="text-xs font-semibold uppercase tracking-wider text-gray-500 dark:text-gray-400">Confirmed Bookings</div>
+                    <div class="text-3xl font-extrabold text-emerald-600 dark:text-emerald-400 mt-0.5 tabular-nums" id="stat-confirmed-bookings">0</div>
+                    <div class="text-xs text-emerald-600 dark:text-emerald-400 font-medium mt-0.5">Paid &amp; ready for gate</div>
+                </div>
             </div>
-            <div class="bg-white rounded-xl p-6 shadow stat-card text-center">
-                <div class="text-3xl font-bold text-red-600" id="stat-cancelled-bookings">0</div>
-                <div class="text-gray-600">Cancelled Bookings</div>
+            <div class="bg-white dark:bg-[#161a1d] border border-gray-200/80 dark:border-[#242a2e] rounded-2xl p-5 shadow-sm stat-card flex items-start gap-4">
+                <div class="w-11 h-11 rounded-xl bg-red-50 dark:bg-red-500/15 text-red-600 dark:text-red-400 flex items-center justify-center text-lg shrink-0">
+                    <i class="fas fa-ban" aria-hidden="true"></i>
+                </div>
+                <div>
+                    <div class="text-xs font-semibold uppercase tracking-wider text-gray-500 dark:text-gray-400">Cancelled Bookings</div>
+                    <div class="text-3xl font-extrabold text-red-600 dark:text-red-400 mt-0.5 tabular-nums" id="stat-cancelled-bookings">0</div>
+                    <div class="text-xs text-gray-500 dark:text-gray-400 font-medium mt-0.5">Seats returned to stock</div>
+                </div>
             </div>
         </div>
 
-        <!-- Analytics Chart -->
-        <div class="bg-white rounded-xl shadow-lg p-8 mb-12">
-            <h2 class="text-xl font-bold mb-4">User & Booking Analytics</h2>
-            <div class="grid grid-cols-1 md:grid-cols-2 gap-8">
+        <!-- Analytics Charts -->
+        <div class="bg-white dark:bg-[#161a1d] border border-gray-200/80 dark:border-[#242a2e] rounded-2xl shadow-sm p-6 md:p-7 mb-8">
+            <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 mb-6">
                 <div>
-                    <canvas id="userRoleChart" class="w-full h-64"></canvas>
+                    <h2 class="text-xl font-bold text-gray-900 dark:text-white">User &amp; Booking Analytics</h2>
+                    <p class="text-sm text-gray-500 dark:text-gray-400">Live account role distribution and ticket lifecycle breakdown</p>
                 </div>
-                <div>
-                    <canvas id="bookingStatusChart" class="w-full h-64"></canvas>
+                <span class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold bg-emerald-50 dark:bg-emerald-500/15 text-emerald-700 dark:text-emerald-400 self-start sm:self-auto">
+                    <span class="w-2 h-2 rounded-full bg-emerald-500"></span> Live Telemetry
+                </span>
+            </div>
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+                <div class="rounded-xl border border-gray-100 dark:border-[#242a2e] bg-gray-50/70 dark:bg-[#111518] p-5">
+                    <div class="flex items-center justify-between mb-3">
+                        <h3 class="text-sm font-bold uppercase tracking-wider text-gray-700 dark:text-gray-200">Users by Role</h3>
+                        <span class="text-xs text-gray-500 dark:text-gray-400">RBAC Split</span>
+                    </div>
+                    <div class="relative h-64">
+                        <canvas id="userRoleChart" aria-label="Users by Role Chart"></canvas>
+                    </div>
+                </div>
+                <div class="rounded-xl border border-gray-100 dark:border-[#242a2e] bg-gray-50/70 dark:bg-[#111518] p-5">
+                    <div class="flex items-center justify-between mb-3">
+                        <h3 class="text-sm font-bold uppercase tracking-wider text-gray-700 dark:text-gray-200">Bookings by Status</h3>
+                        <span class="text-xs text-gray-500 dark:text-gray-400">Lifecycle State</span>
+                    </div>
+                    <div class="relative h-64">
+                        <canvas id="bookingStatusChart" aria-label="Bookings by Status Chart"></canvas>
+                    </div>
                 </div>
             </div>
         </div>
 
         <!-- User Management Table -->
-        <div class="bg-white rounded-xl shadow-lg p-8 mb-12">
-            <h2 class="text-xl font-bold mb-4">User Management</h2>
+        <div class="bg-white dark:bg-[#161a1d] border border-gray-200/80 dark:border-[#242a2e] rounded-2xl shadow-sm p-6 md:p-7 mb-8">
+            <h2 class="text-xl font-bold text-gray-900 dark:text-white mb-4">User Management</h2>
             <div class="overflow-x-auto">
-                <table id="admin-users-table" class="table min-w-full border rounded-lg">
+                <table id="admin-users-table" class="table min-w-full border border-gray-200 dark:border-[#242a2e] rounded-lg">
                     <thead>
                         <tr>
                             <th>ID</th>
@@ -113,16 +157,16 @@
         </div>
 
         <!-- Booking Management Table -->
-        <div class="bg-white rounded-xl shadow-lg p-8 mb-12">
+        <div class="bg-white dark:bg-[#161a1d] border border-gray-200/80 dark:border-[#242a2e] rounded-2xl shadow-sm p-6 md:p-7 mb-8">
             <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 mb-4">
-                <h2 class="text-xl font-bold">Booking Management</h2>
+                <h2 class="text-xl font-bold text-gray-900 dark:text-white">Booking Management</h2>
                 <button type="button" onclick="exportAdminBookingsCsv()"
                     class="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-semibold text-sm shadow-sm transition">
                     <i class="fas fa-file-csv" aria-hidden="true"></i> Export CSV
                 </button>
             </div>
             <div class="overflow-x-auto">
-                <table id="admin-bookings-table" class="table min-w-full border rounded-lg">
+                <table id="admin-bookings-table" class="table min-w-full border border-gray-200 dark:border-[#242a2e] rounded-lg">
                     <thead>
                         <tr>
                             <th>ID</th>

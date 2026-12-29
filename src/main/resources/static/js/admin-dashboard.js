@@ -265,11 +265,41 @@ function escapeHtml(text) {
     return window.FT ? window.FT.escapeHtml(text) : String(text);
 }
 
-// --- Chart.js: User Role Pie Chart ---
+// --- Semantic color maps and theme helpers for Admin charts ---
+const ROLE_COLORS = {
+    USER: '#0e9f57',
+    CASHIER: '#2563eb',
+    ADMIN: '#6366f1',
+    UNKNOWN: '#64748b'
+};
+
+const STATUS_COLORS = {
+    CONFIRMED: '#0e9f57',
+    COMPLETED: '#2563eb',
+    PENDING: '#f59e0b',
+    CANCELLED: '#ef4444',
+    CANCELED: '#ef4444',
+    UNKNOWN: '#64748b'
+};
+
+let lastUsersData = [];
+let lastBookingsData = [];
+
+function getChartThemeTokens() {
+    const isDark = document.documentElement.classList.contains('dark');
+    return {
+        textColor: isDark ? '#cbd5e1' : '#334155',
+        borderColor: isDark ? '#111518' : '#f8fafc',
+        tooltipBg: isDark ? '#0f172a' : '#111827'
+    };
+}
+
+// --- Chart.js: User Role Doughnut Chart ---
 function renderUserRoleChart(users) {
     try {
-        const roleCounts = users.reduce((acc, user) => {
-            const role = user.role || 'UNKNOWN';
+        lastUsersData = Array.isArray(users) ? users : [];
+        const roleCounts = lastUsersData.reduce((acc, user) => {
+            const role = (user.role || 'UNKNOWN').toUpperCase();
             acc[role] = (acc[role] || 0) + 1;
             return acc;
         }, {});
@@ -279,24 +309,44 @@ function renderUserRoleChart(users) {
 
         if (userRoleChart) userRoleChart.destroy();
 
+        const labels = Object.keys(roleCounts);
+        const colors = labels.map(role => ROLE_COLORS[role] || ROLE_COLORS.UNKNOWN);
+        const theme = getChartThemeTokens();
+
         userRoleChart = new Chart(ctx.getContext('2d'), {
-            type: 'pie',
+            type: 'doughnut',
             data: {
-                labels: Object.keys(roleCounts),
+                labels,
                 datasets: [{
                     data: Object.values(roleCounts),
-                    backgroundColor: ['#ef4444', '#3b82f6', '#10b981', '#f59e0b'],
-                    borderWidth: 2,
-                    borderColor: '#ffffff'
+                    backgroundColor: colors,
+                    borderWidth: 3,
+                    borderColor: theme.borderColor,
+                    borderRadius: 6,
+                    spacing: 2,
+                    hoverOffset: 6
                 }]
             },
             options: {
+                cutout: '64%',
                 plugins: {
-                    legend: { position: 'bottom' },
+                    legend: {
+                        position: 'bottom',
+                        labels: {
+                            color: theme.textColor,
+                            usePointStyle: true,
+                            pointStyle: 'circle',
+                            padding: 18,
+                            font: { family: "'Barlow', sans-serif", size: 12, weight: '600' }
+                        }
+                    },
                     tooltip: {
+                        backgroundColor: theme.tooltipBg,
+                        padding: 10,
+                        cornerRadius: 8,
                         callbacks: {
                             label: function (context) {
-                                return `${context.label}: ${context.parsed} users`;
+                                return ` ${context.label}: ${context.parsed} users`;
                             }
                         }
                     }
@@ -310,11 +360,12 @@ function renderUserRoleChart(users) {
     }
 }
 
-// --- Chart.js: Booking Status Pie Chart ---
+// --- Chart.js: Booking Status Doughnut Chart ---
 function renderBookingStatusChart(bookings) {
     try {
-        const statusCounts = bookings.reduce((acc, booking) => {
-            const status = booking.status || 'UNKNOWN';
+        lastBookingsData = Array.isArray(bookings) ? bookings : [];
+        const statusCounts = lastBookingsData.reduce((acc, booking) => {
+            const status = (booking.status || 'UNKNOWN').toUpperCase();
             acc[status] = (acc[status] || 0) + 1;
             return acc;
         }, {});
@@ -324,24 +375,46 @@ function renderBookingStatusChart(bookings) {
 
         if (bookingStatusChart) bookingStatusChart.destroy();
 
+        const orderedKeys = ['CONFIRMED', 'COMPLETED', 'PENDING', 'CANCELLED', 'CANCELED']
+            .filter(key => Object.prototype.hasOwnProperty.call(statusCounts, key))
+            .concat(Object.keys(statusCounts).filter(key => !['CONFIRMED', 'COMPLETED', 'PENDING', 'CANCELLED', 'CANCELED'].includes(key)));
+        const colors = orderedKeys.map(status => STATUS_COLORS[status] || STATUS_COLORS.UNKNOWN);
+        const theme = getChartThemeTokens();
+
         bookingStatusChart = new Chart(ctx.getContext('2d'), {
-            type: 'pie',
+            type: 'doughnut',
             data: {
-                labels: Object.keys(statusCounts),
+                labels: orderedKeys,
                 datasets: [{
-                    data: Object.values(statusCounts),
-                    backgroundColor: ['#10b981', '#ef4444', '#f59e0b', '#6b7280'],
-                    borderWidth: 2,
-                    borderColor: '#ffffff'
+                    data: orderedKeys.map(k => statusCounts[k]),
+                    backgroundColor: colors,
+                    borderWidth: 3,
+                    borderColor: theme.borderColor,
+                    borderRadius: 6,
+                    spacing: 2,
+                    hoverOffset: 6
                 }]
             },
             options: {
+                cutout: '64%',
                 plugins: {
-                    legend: { position: 'bottom' },
+                    legend: {
+                        position: 'bottom',
+                        labels: {
+                            color: theme.textColor,
+                            usePointStyle: true,
+                            pointStyle: 'circle',
+                            padding: 18,
+                            font: { family: "'Barlow', sans-serif", size: 12, weight: '600' }
+                        }
+                    },
                     tooltip: {
+                        backgroundColor: theme.tooltipBg,
+                        padding: 10,
+                        cornerRadius: 8,
                         callbacks: {
                             label: function (context) {
-                                return `${context.label}: ${context.parsed} bookings`;
+                                return ` ${context.label}: ${context.parsed} bookings`;
                             }
                         }
                     }
@@ -354,6 +427,12 @@ function renderBookingStatusChart(bookings) {
         console.error('Error rendering booking status chart:', error);
     }
 }
+
+// Re-render charts cleanly whenever light/dark mode toggles
+new MutationObserver(() => {
+    if (lastUsersData.length > 0) renderUserRoleChart(lastUsersData);
+    if (lastBookingsData.length > 0) renderBookingStatusChart(lastBookingsData);
+}).observe(document.documentElement, { attributes: true, attributeFilter: ['class'] });
 
 // --- Delete User ---
 async function deleteUser(userId) {
