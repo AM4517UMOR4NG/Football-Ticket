@@ -109,21 +109,49 @@ public class LeagueController {
     @GetMapping("/all")
     public ResponseEntity<Map<String, Object>> getAllLeaguesMap() {
         try {
-            Map<String, Object> leaguesMap = new HashMap<>();
-
-            // Convert to the format expected by frontend
-            leaguesMap.put("premier", Map.of("name", "Premier League", "country", "England", "color", "blue"));
-            leaguesMap.put("laliga", Map.of("name", "La Liga", "country", "Spain", "color", "red"));
-            leaguesMap.put("bundesliga", Map.of("name", "Bundesliga", "country", "Germany", "color", "green"));
-            leaguesMap.put("seriea", Map.of("name", "Serie A", "country", "Italy", "color", "blue"));
-            leaguesMap.put("ligue1", Map.of("name", "Ligue 1", "country", "France", "color", "purple"));
-            leaguesMap.put("champions", Map.of("name", "Champions League", "country", "Europe", "color", "gold"));
-
+            Map<String, Object> leaguesMap = new java.util.LinkedHashMap<>();
+            List<LeagueDTO> activeLeagues = leagueService.getActiveLeagues();
+            if (activeLeagues != null) {
+                for (LeagueDTO league : activeLeagues) {
+                    if (league == null || league.name() == null || league.name().isBlank()) {
+                        continue;
+                    }
+                    String key = resolveLeagueSlug(league.name());
+                    Map<String, Object> entry = new HashMap<>();
+                    entry.put("id", league.id());
+                    entry.put("name", league.name());
+                    entry.put("country", league.country() != null ? league.country() : "");
+                    entry.put("color", resolveLeagueColor(key));
+                    leaguesMap.put(key, entry);
+                }
+            }
             return ResponseEntity.ok(leaguesMap);
         } catch (Exception e) {
             logger.error("Error fetching all leagues map: {}", e.getMessage());
             return ResponseEntity.internalServerError().build();
         }
+    }
+
+    private String resolveLeagueSlug(String name) {
+        String compact = name.toLowerCase(java.util.Locale.ROOT).replaceAll("[^a-z0-9]", "");
+        if (compact.contains("premier")) return "premier";
+        if (compact.contains("laliga")) return "laliga";
+        if (compact.contains("bundesliga")) return "bundesliga";
+        if (compact.contains("seriea")) return "seriea";
+        if (compact.contains("ligue1")) return "ligue1";
+        if (compact.contains("champions")) return "champions";
+        return compact.isEmpty() ? "league" : compact;
+    }
+
+    private String resolveLeagueColor(String slug) {
+        return switch (slug) {
+            case "premier", "seriea" -> "blue";
+            case "laliga" -> "red";
+            case "bundesliga" -> "green";
+            case "ligue1" -> "emerald";
+            case "champions" -> "gold";
+            default -> "emerald";
+        };
     }
 
     @PostMapping
@@ -159,16 +187,19 @@ public class LeagueController {
 
     @DeleteMapping("/{id}")
     @PreAuthorize("hasRole('ADMIN')")
-    public ResponseEntity<Void> deleteLeague(@PathVariable Long id) {
+    public ResponseEntity<?> deleteLeague(@PathVariable Long id) {
         try {
             leagueService.deleteLeague(id);
             return ResponseEntity.noContent().build();
         } catch (ResourceNotFoundException e) {
             logger.warn("League not found with id {}: {}", id, e.getMessage());
             return ResponseEntity.notFound().build();
+        } catch (IllegalStateException e) {
+            return ResponseEntity.status(org.springframework.http.HttpStatus.CONFLICT)
+                    .body(Map.of("error", e.getMessage()));
         } catch (Exception e) {
             logger.error("Error deleting league with id {}: {}", id, e.getMessage());
-            return ResponseEntity.internalServerError().build();
+            return ResponseEntity.internalServerError().body(Map.of("error", "Failed to delete league"));
         }
     }
 }

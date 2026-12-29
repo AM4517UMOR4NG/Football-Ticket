@@ -119,9 +119,9 @@ public class EventController {
     public ResponseEntity<?> createEvent(@RequestBody EventDTO eventDTO) {
         try {
             eventService.createEvent(eventDTO);
-            return ResponseEntity.ok("Event created successfully");
+            return ResponseEntity.ok(Map.of("message", "Event created successfully"));
         } catch (Exception e) {
-            return ResponseEntity.badRequest().body("Failed to create event: " + e.getMessage());
+            return ResponseEntity.badRequest().body(Map.of("error", "Failed to create event: " + e.getMessage()));
         }
     }
 
@@ -130,11 +130,11 @@ public class EventController {
     public ResponseEntity<?> updateEvent(@PathVariable Long id, @RequestBody EventDTO eventDTO) {
         try {
             eventService.updateEvent(id, eventDTO);
-            return ResponseEntity.ok("Event updated successfully");
+            return ResponseEntity.ok(Map.of("message", "Event updated successfully"));
         } catch (ResourceNotFoundException e) {
             return ResponseEntity.notFound().build();
         } catch (Exception e) {
-            return ResponseEntity.badRequest().body("Failed to update event: " + e.getMessage());
+            return ResponseEntity.badRequest().body(Map.of("error", "Failed to update event: " + e.getMessage()));
         }
     }
 
@@ -143,11 +143,14 @@ public class EventController {
     public ResponseEntity<?> deleteEvent(@PathVariable Long id) {
         try {
             eventService.deleteEvent(id);
-            return ResponseEntity.ok("Event deleted successfully");
+            return ResponseEntity.ok(Map.of("message", "Event deleted successfully"));
         } catch (ResourceNotFoundException e) {
             return ResponseEntity.notFound().build();
+        } catch (IllegalStateException e) {
+            return ResponseEntity.status(org.springframework.http.HttpStatus.CONFLICT)
+                    .body(Map.of("error", e.getMessage()));
         } catch (Exception e) {
-            return ResponseEntity.badRequest().body("Failed to delete event: " + e.getMessage());
+            return ResponseEntity.badRequest().body(Map.of("error", "Failed to delete event: " + e.getMessage()));
         }
     }
 }

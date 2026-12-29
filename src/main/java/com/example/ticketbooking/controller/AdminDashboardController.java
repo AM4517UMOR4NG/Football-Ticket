@@ -34,6 +34,9 @@ public class AdminDashboardController {
     private final WishlistRepository wishlistRepository;
     private final com.example.ticketbooking.service.BookingExportService bookingExportService;
 
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private com.example.ticketbooking.security.SecurityAuditService securityAuditService;
+
     // User Analytics & Management
     @GetMapping("/users")
     @Transactional(readOnly = true)
@@ -81,13 +84,28 @@ public class AdminDashboardController {
         if ("ADMIN".equalsIgnoreCase(target.getRole())) {
             return ResponseEntity.status(403).body(Map.of("error", "Cannot delete an ADMIN account"));
         }
+        List<Booking> userBookings = bookingRepository.findByUser_Id(id);
+        boolean hasPaidHistory = userBookings.stream().anyMatch(b ->
+                b.getStatus() == Booking.BookingStatus.CONFIRMED
+                        || b.getStatus() == Booking.BookingStatus.COMPLETED);
+        if (hasPaidHistory) {
+            return ResponseEntity.status(409).body(Map.of(
+                    "error",
+                    "Cannot delete account with confirmed or completed paid bookings. Preserve financial history or cancel pending orders first."));
+        }
         wishlistRepository.deleteByUser_Id(id);
         wishlistRepository.flush();
-        List<Booking> userBookings = bookingRepository.findByUser_Id(id);
         for (Booking booking : userBookings) {
             restoreSeatsIfActive(booking);
         }
         userRepository.delete(target);
+        if (securityAuditService != null) {
+            org.springframework.security.core.Authentication auth =
+                    org.springframework.security.core.context.SecurityContextHolder.getContext().getAuthentication();
+            String actor = auth != null ? auth.getName() : "admin";
+            securityAuditService.logAdminSecurityAction(
+                    "USER_DELETED", actor, "Deleted user id=" + id + ", username=" + target.getUsername());
+        }
         return ResponseEntity.ok().build();
     }
 
@@ -143,8 +161,16 @@ public class AdminDashboardController {
         Booking booking = bookingRepository.findByIdForUpdate(id).orElse(null);
         if (booking == null)
             return ResponseEntity.notFound().build();
+        String ref = booking.getBookingReference();
         restoreSeatsIfActive(booking);
         bookingRepository.delete(booking);
+        if (securityAuditService != null) {
+            org.springframework.security.core.Authentication auth =
+                    org.springframework.security.core.context.SecurityContextHolder.getContext().getAuthentication();
+            String actor = auth != null ? auth.getName() : "admin";
+            securityAuditService.logAdminSecurityAction(
+                    "BOOKING_DELETED", actor, "Deleted booking id=" + id + ", ref=" + ref);
+        }
         return ResponseEntity.ok().build();
     }
 

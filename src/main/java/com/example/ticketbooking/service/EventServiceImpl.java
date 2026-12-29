@@ -4,6 +4,7 @@ import com.example.ticketbooking.dto.EventDTO;
 import com.example.ticketbooking.entity.Event;
 import com.example.ticketbooking.entity.League;
 import com.example.ticketbooking.exception.ResourceNotFoundException;
+import com.example.ticketbooking.repository.BookingRepository;
 import com.example.ticketbooking.repository.EventRepository;
 import com.example.ticketbooking.repository.LeagueRepository;
 import com.example.ticketbooking.repository.WishlistRepository;
@@ -21,12 +22,14 @@ public class EventServiceImpl implements EventService {
     private final EventRepository eventRepository;
     private final LeagueRepository leagueRepository;
     private final WishlistRepository wishlistRepository;
+    private final BookingRepository bookingRepository;
 
     public EventServiceImpl(EventRepository eventRepository, LeagueRepository leagueRepository,
-            WishlistRepository wishlistRepository) {
+            WishlistRepository wishlistRepository, BookingRepository bookingRepository) {
         this.eventRepository = eventRepository;
         this.leagueRepository = leagueRepository;
         this.wishlistRepository = wishlistRepository;
+        this.bookingRepository = bookingRepository;
     }
 
     @Override
@@ -220,6 +223,10 @@ public class EventServiceImpl implements EventService {
     public void deleteEvent(Long id) {
         if (!eventRepository.existsById(id)) {
             throw new ResourceNotFoundException("Event not found");
+        }
+        if (bookingRepository.existsByEvent_Id(id)) {
+            throw new IllegalStateException(
+                    "Cannot delete match with existing bookings. Set match status to CANCELLED instead.");
         }
         wishlistRepository.deleteByEvent_Id(id);
         wishlistRepository.flush();
