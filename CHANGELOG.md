@@ -4,6 +4,18 @@ All notable changes to FootballTix are documented in this file.
 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.4.0] - 2026-12-29
+
+### Added
+- 12 focused JUnit 5 + Mockito unit test suites covering `JwtTokenProvider`, `PasswordValidationService`, `RequestCorrelationFilter`, `RateLimitFilter`, `SecurityAuditService`, `UserDetailsServiceImpl`, `QrCodeService`, `MidtransService`, `GlobalExceptionHandler`, `EventServiceImpl`, `LeagueServiceImpl`, and `WishlistService`.
+
+### Changed
+- Upgraded JJWT (`jjwt-api`, `jjwt-impl`, `jjwt-jackson`) from `0.11.5` to `0.13.0` and migrated `JwtTokenProvider` to the JJWT 0.13 fluent builder/parser API.
+- Upgraded dependencies via Dependabot: `google-api-client` (`2.9.4`), `com.midtrans:java-library` (`3.2.2`), `jacoco-maven-plugin` (`0.8.16`), and Maven Wrapper (`3.10.3`).
+- Grouped `io.jsonwebtoken:*` and `com.google.zxing:*` updates and pinned `eclipse-temurin` to the Java 17 LTS line in `.github/dependabot.yml`.
+- Refactored `book-tickets.js` (removing 600+ lines of unused admin panel and speech-synthesis code), `wishlist.js`, and `cashier-dashboard.js` to reuse shared helpers from `layout.js`.
+- Updated `docs/DEPLOYMENT.md` and `README.md` with Actuator liveness/readiness probe URLs, `X-Request-Id` proxy forwarding, and updated dependency versions.
+
 ## [1.3.0] - 2026-12-28
 
 ### Added
