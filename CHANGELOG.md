@@ -4,6 +4,19 @@ All notable changes to FootballTix are documented in this file.
 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.6.0] - 2026-12-29
+
+### Added
+- Interactive SpringDoc OpenAPI 3 & Swagger UI (`springdoc-openapi-starter-webmvc-ui 2.8.6`, `OpenApiConfig` with `bearerAuth` HTTP JWT scheme) served at `/swagger-ui.html` and `/v3/api-docs` in local development and disabled by default in `prod` (`${SWAGGER_ENABLED:false}`).
+- Micrometer Prometheus registry (`micrometer-registry-prometheus`) and custom domain counters in `TicketingMetrics` (`footballtix.bookings.placed`, `footballtix.bookings.cancelled`, `footballtix.bookings.expired`, `footballtix.gate.checkins`, `footballtix.payments.webhooks`, `footballtix.exports.csv`) exposed via ADMIN-guarded `GET /actuator/prometheus` (`hasRole("ADMIN")`).
+- Server-side paginated and sorted Matches catalog UI in `events.html` and `events.js` consuming `GET /api/events/paged` with sort selector (`eventDate`, `price`, `availableSeats`, `title`), page size selector (`6`, `9`, `12`), live results summary, and accessible pagination bar.
+- Architecture Decision Record `docs/adr/006-openapi-swagger-and-prometheus-observability.md`, unit tests (`OpenApiConfigTest`, `TicketingMetricsTest`), and end-to-end integration coverage in `TicketBookingApplicationTests` (**63 Java test classes** total).
+- SAST controls #26 (`CTRL-SWAGGER-PROD-OFF`) and #27 (`CTRL-PROMETHEUS-RBAC`) in `scripts/security-audit.py` plus negative regression tests in `scripts/test_security_audit.py` (5 self-tests).
+- Surefire JUnit failure annotations in `.github/workflows/ci.yml` for faster CI diagnostics.
+
+### Changed
+- Updated `.env.example`, `docs/DEPLOYMENT.md`, and `README.md` for `v1.6.0`.
+
 ## [1.5.0] - 2026-12-29
 
 ### Added
