@@ -150,3 +150,6 @@ jobs:
 
       - name: Run FootballTix Security Audit Script
         run: python3 scripts/security-audit.py --fail-on MEDIUM --no-color
+
+      - name: Run Security Auditor Self-Tests
+        run: python3 -m unittest discover -s scripts -p 'test_*.py' -v
