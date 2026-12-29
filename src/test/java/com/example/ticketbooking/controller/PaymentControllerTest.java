@@ -159,6 +159,12 @@ class PaymentControllerTest {
         assertEquals(200, controller.handleNotification(expirePayload, req).getStatusCode().value());
         assertEquals(Booking.BookingStatus.CANCELLED, booking.getStatus());
         assertEquals(100, event.getAvailableSeats());
+
+        // Late settlement arriving after booking is already CANCELLED must stay CANCELLED and raise an audit alert
+        assertEquals(200, controller.handleNotification(okPayload, req).getStatusCode().value());
+        assertEquals(Booking.BookingStatus.CANCELLED, booking.getStatus());
+        verify(securityAuditService).logSuspiciousActivity(
+                eq("LATE_PAYMENT_ON_CANCELLED_BOOKING"), eq("midtrans"), contains("BK-1"));
     }
 
     @Test

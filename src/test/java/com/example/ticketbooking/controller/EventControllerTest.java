@@ -71,7 +71,9 @@ class EventControllerTest {
         assertEquals(200, controller.getEventById(1L).getStatusCode().value());
         assertEquals(404, controller.getEventById(99L).getStatusCode().value());
 
-        assertEquals(200, controller.createEvent(e1).getStatusCode().value());
+        ResponseEntity<?> created = controller.createEvent(e1);
+        assertEquals(200, created.getStatusCode().value());
+        assertInstanceOf(Map.class, created.getBody());
         assertEquals(200, controller.updateEvent(1L, e1).getStatusCode().value());
         assertEquals(200, controller.deleteEvent(1L).getStatusCode().value());
 
@@ -80,5 +82,10 @@ class EventControllerTest {
 
         doThrow(new ResourceNotFoundException("Missing")).when(eventService).deleteEvent(99L);
         assertEquals(404, controller.deleteEvent(99L).getStatusCode().value());
+
+        doThrow(new IllegalStateException("Cannot delete event with existing bookings")).when(eventService).deleteEvent(50L);
+        ResponseEntity<?> conflict = controller.deleteEvent(50L);
+        assertEquals(409, conflict.getStatusCode().value());
+        assertInstanceOf(Map.class, conflict.getBody());
     }
 }

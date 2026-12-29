@@ -4,6 +4,7 @@ import com.example.ticketbooking.dto.EventDTO;
 import com.example.ticketbooking.entity.Event;
 import com.example.ticketbooking.entity.League;
 import com.example.ticketbooking.exception.ResourceNotFoundException;
+import com.example.ticketbooking.repository.BookingRepository;
 import com.example.ticketbooking.repository.EventRepository;
 import com.example.ticketbooking.repository.LeagueRepository;
 import com.example.ticketbooking.repository.WishlistRepository;
@@ -21,6 +22,7 @@ import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -33,12 +35,14 @@ class EventServiceImplTest {
     private LeagueRepository leagueRepository;
     @Mock
     private WishlistRepository wishlistRepository;
+    @Mock
+    private BookingRepository bookingRepository;
 
     private EventServiceImpl eventService;
 
     @BeforeEach
     void setUp() {
-        eventService = new EventServiceImpl(eventRepository, leagueRepository, wishlistRepository);
+        eventService = new EventServiceImpl(eventRepository, leagueRepository, wishlistRepository, bookingRepository);
     }
 
     @Test
@@ -104,10 +108,18 @@ class EventServiceImplTest {
         assertThat(upcoming.get(0).title()).isEqualTo("Chelsea vs Arsenal");
 
         when(eventRepository.existsById(2L)).thenReturn(true);
+        when(bookingRepository.existsByEvent_Id(2L)).thenReturn(false);
         eventService.deleteEvent(2L);
         verify(wishlistRepository).deleteByEvent_Id(2L);
         verify(wishlistRepository).flush();
         verify(eventRepository).deleteById(2L);
+
+        when(eventRepository.existsById(3L)).thenReturn(true);
+        when(bookingRepository.existsByEvent_Id(3L)).thenReturn(true);
+        assertThatThrownBy(() -> eventService.deleteEvent(3L))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("existing bookings");
+        verify(eventRepository, never()).deleteById(3L);
 
         when(eventRepository.existsById(404L)).thenReturn(false);
         assertThatThrownBy(() -> eventService.deleteEvent(404L))

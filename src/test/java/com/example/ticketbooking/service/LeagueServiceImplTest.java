@@ -4,6 +4,7 @@ import com.example.ticketbooking.dto.LeagueDTO;
 import com.example.ticketbooking.entity.Event;
 import com.example.ticketbooking.entity.League;
 import com.example.ticketbooking.exception.ResourceNotFoundException;
+import com.example.ticketbooking.repository.BookingRepository;
 import com.example.ticketbooking.repository.LeagueRepository;
 import com.example.ticketbooking.repository.WishlistRepository;
 import org.junit.jupiter.api.BeforeEach;
@@ -18,6 +19,7 @@ import java.util.Optional;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -30,11 +32,14 @@ class LeagueServiceImplTest {
     @Mock
     private WishlistRepository wishlistRepository;
 
+    @Mock
+    private BookingRepository bookingRepository;
+
     private LeagueServiceImpl leagueService;
 
     @BeforeEach
     void setUp() {
-        leagueService = new LeagueServiceImpl(leagueRepository, wishlistRepository);
+        leagueService = new LeagueServiceImpl(leagueRepository, wishlistRepository, bookingRepository);
     }
 
     @Test
@@ -63,11 +68,30 @@ class LeagueServiceImplTest {
         existing.setEvents(List.of(childEvent));
 
         when(leagueRepository.findById(10L)).thenReturn(Optional.of(existing));
+        when(bookingRepository.existsByEvent_Id(99L)).thenReturn(false);
         leagueService.deleteLeague(10L);
 
         verify(wishlistRepository).deleteByEvent_Id(99L);
         verify(wishlistRepository).flush();
         verify(leagueRepository).delete(existing);
+    }
+
+    @Test
+    void blocksDeletingLeagueWhenChildEventHasBookings() {
+        League bookedLeague = new League();
+        bookedLeague.setId(11L);
+        bookedLeague.setName("Liga 1");
+        Event bookedEvent = new Event();
+        bookedEvent.setId(101L);
+        bookedLeague.setEvents(List.of(bookedEvent));
+
+        when(leagueRepository.findById(11L)).thenReturn(Optional.of(bookedLeague));
+        when(bookingRepository.existsByEvent_Id(101L)).thenReturn(true);
+
+        assertThatThrownBy(() -> leagueService.deleteLeague(11L))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("existing bookings");
+        verify(leagueRepository, never()).delete(bookedLeague);
     }
 
     @Test

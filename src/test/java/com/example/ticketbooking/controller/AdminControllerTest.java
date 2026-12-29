@@ -137,12 +137,17 @@ class AdminControllerTest {
 
         when(userRepository.findByUsername("admin1")).thenReturn(Optional.of(admin));
         when(userRepository.count()).thenReturn(5L);
+        when(userRepository.countByRole("CASHIER")).thenReturn(2L);
         when(bookingRepository.findAll()).thenReturn(List.of(confirmed));
+        when(securityAuditService.isMaintenanceMode()).thenReturn(true);
 
         ResponseEntity<?> statsRes = adminController.getSystemStats();
         assertEquals(200, statsRes.getStatusCode().value());
         Map<?, ?> stats = assertInstanceOf(Map.class, statsRes.getBody());
         assertEquals(450000.0, stats.get("totalRevenue"));
+        assertEquals(2L, stats.get("cashierUsers"));
+        assertEquals(true, stats.get("maintenanceMode"));
+        assertEquals("Maintenance", stats.get("systemStatus"));
 
         when(userRepository.findByUsernameContainingIgnoreCaseOrEmailContainingIgnoreCaseOrFullNameContainingIgnoreCase("fan"))
                 .thenReturn(List.of(admin));
@@ -158,6 +163,8 @@ class AdminControllerTest {
 
         ResponseEntity<?> toggleRes = adminController.toggleMaintenanceMode(Map.of("enabled", true));
         assertEquals(200, toggleRes.getStatusCode().value());
+        Map<?, ?> toggleBody = assertInstanceOf(Map.class, toggleRes.getBody());
+        assertEquals("Maintenance", toggleBody.get("systemStatus"));
         verify(securityAuditService).setMaintenanceMode(true, "admin1");
 
         when(securityAuditService.getRecentAuditLogs()).thenReturn(List.of());

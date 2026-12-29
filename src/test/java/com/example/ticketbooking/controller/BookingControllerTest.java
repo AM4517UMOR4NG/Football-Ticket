@@ -24,6 +24,7 @@ import org.springframework.validation.BeanPropertyBindingResult;
 import org.springframework.validation.FieldError;
 
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -72,7 +73,9 @@ class BookingControllerTest {
 
         BeanPropertyBindingResult errorResult = new BeanPropertyBindingResult(req, "bookingRequestDTO");
         errorResult.addError(new FieldError("bookingRequestDTO", "numberOfTickets", "must be at least 1"));
-        assertEquals(400, controller.createBooking(req, errorResult, null, null).getStatusCode().value());
+        ResponseEntity<?> validationRes = controller.createBooking(req, errorResult, null, null);
+        assertEquals(400, validationRes.getStatusCode().value());
+        assertInstanceOf(Map.class, validationRes.getBody());
 
         BeanPropertyBindingResult cleanResult = new BeanPropertyBindingResult(req, "bookingRequestDTO");
         assertEquals(401, controller.createBooking(req, cleanResult, null, null).getStatusCode().value());
@@ -104,6 +107,13 @@ class BookingControllerTest {
         when(bookingService.createBookingWithIdempotency(req, 1L, null))
                 .thenThrow(new IllegalStateException("pending cap"));
         assertEquals(429, controller.createBooking(req, cleanResult, null, null).getStatusCode().value());
+
+        when(bookingService.createBookingWithIdempotency(req, 1L, "idem-soldout"))
+                .thenThrow(new IllegalArgumentException("Not enough seats available"));
+        ResponseEntity<?> badReq = controller.createBooking(req, cleanResult, null, "idem-soldout");
+        assertEquals(400, badReq.getStatusCode().value());
+        Map<?, ?> errBody = assertInstanceOf(Map.class, badReq.getBody());
+        assertEquals("Not enough seats available", errBody.get("error"));
     }
 
     @Test
@@ -124,6 +134,11 @@ class BookingControllerTest {
         confirmed.setStatus("CONFIRMED");
         when(bookingService.confirmBookingAsStaff(10L)).thenReturn(confirmed);
         assertEquals(200, controller.confirmBooking(10L).getStatusCode().value());
+
+        authUser(7L, "cashier1", "CASHIER");
+        when(bookingService.cancelBooking(25L, 7L, false, true)).thenReturn(cancelled);
+        assertEquals(200, controller.cancelBooking(25L, 1L).getStatusCode().value());
+        verify(bookingService).cancelBooking(25L, 7L, false, true);
     }
 
     @Test
