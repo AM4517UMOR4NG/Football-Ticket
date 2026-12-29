@@ -160,4 +160,50 @@ class TicketBookingApplicationTests {
 				.andExpect(status().isServiceUnavailable())
 				.andExpect(jsonPath("$.success").value(false));
 	}
+
+	@Test
+	void openApiDocsAndAdminGuardedPrometheusMetricsWork() throws Exception {
+		// Interactive OpenAPI 3 specification available in non-prod dev/test profile
+		mockMvc.perform(get("/v3/api-docs"))
+				.andExpect(status().isOk())
+				.andExpect(jsonPath("$.openapi").value(org.hamcrest.Matchers.startsWith("3.")))
+				.andExpect(jsonPath("$.info.title").value("FootballTix REST API"))
+				.andExpect(jsonPath("$.components.securitySchemes.bearerAuth.type").value("http"));
+
+		// Prometheus scrape endpoint must reject anonymous and non-ADMIN callers
+		mockMvc.perform(get("/actuator/prometheus"))
+				.andExpect(status().isUnauthorized());
+
+		String cashierLogin = "{\"username\":\"cashier1\",\"password\":\"Alogo.situ24\"}";
+		MvcResult cashierRes = mockMvc.perform(post("/api/auth/login")
+						.contentType(MediaType.APPLICATION_JSON)
+						.content(cashierLogin))
+				.andExpect(status().isOk())
+				.andReturn();
+		String cashierToken = objectMapper.readTree(cashierRes.getResponse().getContentAsString())
+				.get("accessToken").asText();
+
+		mockMvc.perform(get("/actuator/prometheus")
+						.header("Authorization", "Bearer " + cashierToken))
+				.andExpect(status().isForbidden());
+
+		// Authenticated ADMIN receives Prometheus exposition format with custom FootballTix metrics
+		String adminLogin = "{\"username\":\"Alogo12\",\"password\":\"Alogo.situ24\"}";
+		MvcResult adminRes = mockMvc.perform(post("/api/auth/login")
+						.contentType(MediaType.APPLICATION_JSON)
+						.content(adminLogin))
+				.andExpect(status().isOk())
+				.andReturn();
+		String adminToken = objectMapper.readTree(adminRes.getResponse().getContentAsString())
+				.get("accessToken").asText();
+
+		MvcResult promRes = mockMvc.perform(get("/actuator/prometheus")
+						.header("Authorization", "Bearer " + adminToken))
+				.andExpect(status().isOk())
+				.andReturn();
+		String body = promRes.getResponse().getContentAsString();
+		assertThat(body).contains("footballtix_bookings_created_total");
+		assertThat(body).contains("footballtix_exports_csv_total");
+		assertThat(body).contains("application=\"footballtix\"");
+	}
 }
