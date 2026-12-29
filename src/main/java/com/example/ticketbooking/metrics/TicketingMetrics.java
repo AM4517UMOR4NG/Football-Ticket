@@ -22,12 +22,12 @@ public class TicketingMetrics {
     public TicketingMetrics(MeterRegistry meterRegistry) {
         this.meterRegistry = meterRegistry;
 
-        this.bookingsCreatedFresh = Counter.builder("footballtix.bookings.created")
+        this.bookingsCreatedFresh = Counter.builder("footballtix.bookings.placed")
                 .description("Total ticket bookings created or replayed via idempotency")
                 .tag("replayed", "false")
                 .register(meterRegistry);
 
-        this.bookingsCreatedReplayed = Counter.builder("footballtix.bookings.created")
+        this.bookingsCreatedReplayed = Counter.builder("footballtix.bookings.placed")
                 .description("Total ticket bookings created or replayed via idempotency")
                 .tag("replayed", "true")
                 .register(meterRegistry);

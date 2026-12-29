@@ -13,7 +13,7 @@ Developers integrating with FootballTix benefit from live interactive OpenAPI 3 
 2. **Micrometer Prometheus + Domain Counters (`TicketingMetrics`)**:
    - Add `io.micrometer:micrometer-registry-prometheus` and expose `health,info,prometheus` under Spring Boot Actuator while keeping `show-details=never` and `show-components=never`.
    - Restrict `GET /actuator/prometheus` to `hasRole("ADMIN")` in `SecurityConfig` so only authorized scrapers or administrators can read telemetry.
-   - Pre-register core `footballtix.*` counters in `TicketingMetrics` (`bookings.created`, `bookings.cancelled`, `bookings.expired`, `gate.checkins`, `payments.webhooks`, `exports.csv`) so Prometheus `rate()` queries work cleanly from startup.
+   - Pre-register core `footballtix.*` counters in `TicketingMetrics` (`bookings.placed`, `bookings.cancelled`, `bookings.expired`, `gate.checkins`, `payments.webhooks`, `exports.csv`) so Prometheus `rate()` queries work cleanly from startup and avoid Prometheus 1.x reserved suffixes such as `_created`.
 
 ## Consequences
 - Local developers gain zero-setup interactive Swagger UI at `/swagger-ui.html`.

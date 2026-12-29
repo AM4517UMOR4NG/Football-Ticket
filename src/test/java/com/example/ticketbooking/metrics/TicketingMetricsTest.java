@@ -24,8 +24,8 @@ class TicketingMetricsTest {
         metrics.recordPaymentWebhook(" ");
         metrics.recordCsvExport();
 
-        assertEquals(2.0, registry.get("footballtix.bookings.created").tag("replayed", "false").counter().count());
-        assertEquals(1.0, registry.get("footballtix.bookings.created").tag("replayed", "true").counter().count());
+        assertEquals(2.0, registry.get("footballtix.bookings.placed").tag("replayed", "false").counter().count());
+        assertEquals(1.0, registry.get("footballtix.bookings.placed").tag("replayed", "true").counter().count());
         assertEquals(1.0, registry.get("footballtix.bookings.cancelled").counter().count());
         assertEquals(3.0, registry.get("footballtix.bookings.expired").counter().count());
         assertEquals(1.0, registry.get("footballtix.gate.checkins").tag("signature_verified", "true").counter().count());

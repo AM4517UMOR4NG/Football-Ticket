@@ -45,9 +45,6 @@ class TicketBookingApplicationTests {
 	@Autowired
 	private Flyway flyway;
 
-	@Autowired
-	private io.micrometer.core.instrument.MeterRegistry meterRegistry;
-
 	@Test
 	void contextLoads() {
 	}
@@ -212,17 +209,8 @@ class TicketBookingApplicationTests {
 				.andExpect(status().isOk())
 				.andReturn();
 		String body = promRes.getResponse().getContentAsString();
-		String matchedLines = body.lines()
-				.filter(line -> line.contains("footballtix_"))
-				.collect(java.util.stream.Collectors.joining(" | "));
-		assertThat(body)
-				.as("Expected footballtix_bookings_created_total (registry=%s); footballtix_ lines=[%s]",
-						meterRegistry.getClass().getSimpleName(), matchedLines)
-				.contains("footballtix_bookings_created_total");
-		assertThat(body)
-				.as("Expected footballtix_exports_csv_total (registry=%s); footballtix_ lines=[%s]",
-						meterRegistry.getClass().getSimpleName(), matchedLines)
-				.contains("footballtix_exports_csv_total");
+		assertThat(body).contains("footballtix_bookings_placed_total");
+		assertThat(body).contains("footballtix_exports_csv_total");
 		assertThat(body).contains("application=\"footballtix\"");
 	}
 }
