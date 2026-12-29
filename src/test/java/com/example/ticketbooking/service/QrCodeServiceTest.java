@@ -4,6 +4,7 @@ import com.example.ticketbooking.entity.Booking;
 import com.example.ticketbooking.entity.Event;
 import com.example.ticketbooking.security.JwtTokenProvider;
 import com.google.zxing.BinaryBitmap;
+import com.google.zxing.DecodeHintType;
 import com.google.zxing.MultiFormatReader;
 import com.google.zxing.Result;
 import com.google.zxing.client.j2se.BufferedImageLuminanceSource;
@@ -18,6 +19,7 @@ import javax.imageio.ImageIO;
 import java.awt.image.BufferedImage;
 import java.io.ByteArrayInputStream;
 import java.nio.charset.StandardCharsets;
+import java.util.Map;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.anyString;
@@ -60,7 +62,9 @@ class QrCodeServiceTest {
         assertThat(img.getWidth()).isEqualTo(220);
 
         Result decoded = new MultiFormatReader()
-                .decode(new BinaryBitmap(new HybridBinarizer(new BufferedImageLuminanceSource(img))));
+                .decode(
+                        new BinaryBitmap(new HybridBinarizer(new BufferedImageLuminanceSource(img))),
+                        Map.of(DecodeHintType.PURE_BARCODE, Boolean.TRUE));
         assertThat(decoded.getText()).isEqualTo(payload);
     }
 

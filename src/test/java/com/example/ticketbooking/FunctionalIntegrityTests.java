@@ -14,6 +14,7 @@ import com.example.ticketbooking.service.BookingService;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.google.zxing.BinaryBitmap;
+import com.google.zxing.DecodeHintType;
 import com.google.zxing.MultiFormatReader;
 import com.google.zxing.Result;
 import com.google.zxing.client.j2se.BufferedImageLuminanceSource;
@@ -308,7 +309,7 @@ class FunctionalIntegrityTests {
         assertThat(img).isNotNull();
 
         BinaryBitmap bitmap = new BinaryBitmap(new HybridBinarizer(new BufferedImageLuminanceSource(img)));
-        Result decoded = new MultiFormatReader().decode(bitmap);
+        Result decoded = new MultiFormatReader().decode(bitmap, Map.of(DecodeHintType.PURE_BARCODE, Boolean.TRUE));
         Booking saved = bookingRepository.findByBookingReference(bookingRef).orElseThrow();
         String expectedPrefix = "FOOTBALLTIX|REF:" + bookingRef + "|EVENT:" + saved.getEvent().getId()
                 + "|QTY:2|STATUS:CONFIRMED|SIG:";
