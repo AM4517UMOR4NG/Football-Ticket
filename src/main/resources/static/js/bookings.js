@@ -608,13 +608,7 @@ async function cancelBooking(bookingId) {
 }
 
 function escapeHtml(str) {
-    return String(str ?? '').replace(/[&<>"']/g, s => ({
-        '&': '&amp;',
-        '<': '&lt;',
-        '>': '&gt;',
-        '"': '&quot;',
-        "'": '&#39;'
-    }[s]));
+    return window.FT ? window.FT.escapeHtml(str) : String(str ?? '');
 }
 
 // Fetch genuine ISO/IEC 18004 QR Code PNG from authenticated backend endpoint

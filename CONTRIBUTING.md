@@ -37,9 +37,11 @@ On Windows PowerShell, use `.\mvnw.cmd spring-boot:run`. You can also run `make 
    make check
    ```
    This executes:
-   - `./mvnw -B test`
+   - `./mvnw -B test` (full unit, `@DataJpaTest` repository slice, and integration suite)
    - `node --check` on every file under `src/main/resources/static/js/`
-   - `python3 scripts/security-audit.py --fail-on MEDIUM`
+   - `python3 scripts/security-audit.py --fail-on MEDIUM` (25 static security controls)
+   - `python3 -m unittest discover -s scripts -p 'test_*.py' -v` (SAST auditor self-tests)
+   - For fast local iteration on isolated unit tests, run `make test-unit`.
 5. Fill out the PR template and wait for all required GitHub Actions checks to pass.
 
 ## Code and Security Conventions
@@ -48,11 +50,16 @@ On Windows PowerShell, use `.\mvnw.cmd spring-boot:run`. You can also run `make 
   - Keep controllers thin and place transactional mutations in services.
   - Guard staff and admin routes in both `SecurityConfig` and `@PreAuthorize`.
   - Use `PESSIMISTIC_WRITE` locks (`EventRepository.findByIdForUpdate`, `BookingRepository.findByIdForUpdate`) for seat inventory and booking transitions.
+  - Route any CSV export cell values through `CsvSanitizer.escapeCell(...)` to neutralize spreadsheet formula injection (`=`, `+`, `-`, `@`, tab, CR).
+  - Add additive versioned Flyway SQL scripts (`V3__...sql`) for schema changes and ensure Hibernate `ddl-auto=validate` passes on both H2 and PostgreSQL 16.
   - Never commit `.env` files, API keys, or production credentials.
 - **Frontend (`src/main/resources/static/`)**:
+  - Reuse shared helpers from `window.FT` (`layout.js`) instead of duplicating escaping, currency formatting, or auth logout utilities.
   - Escape untrusted data with `escapeHtml(...)` or assign via `textContent` before DOM insertion.
   - Include `rel="noopener noreferrer"` on external links using `target="_blank"`.
 - **Tests**:
+  - Add isolated unit tests (`*Test.java`) for controllers, services, security filters, DTO validation, and utilities.
+  - Add `@DataJpaTest` slice tests with `@AutoConfigureTestDatabase(replace = AutoConfigureTestDatabase.Replace.NONE)` for custom JPQL queries and DB constraints, using unique test prefixes so tests stay isolated on both H2 and PostgreSQL 16.
   - Add regression coverage under `src/test/java/com/example/ticketbooking/` for bug fixes and security changes.
 
 ## Issues and Security Reports

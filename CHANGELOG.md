@@ -4,6 +4,21 @@ All notable changes to FootballTix are documented in this file.
 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.5.0] - 2026-12-29
+
+### Added
+- Sanitized RFC-4180 CSV booking exports (`GET /api/admin/bookings/export` and `GET /api/cashier/dashboard/bookings/export`) backed by `CsvSanitizer` (OWASP formula injection neutralization for leading `=`, `+`, `-`, `@`, `\t`, `\r`) and `BookingExportService`, wired to Export CSV controls on both Admin and Cashier dashboards.
+- Paginated, sorted, and filterable match catalog endpoint (`GET /api/events/paged`) returning `PageResponseDTO<EventDTO>` with bounded page size (`1..50`) and a strict sort allowlist (`eventDate`, `price`, `title`, `availableSeats`).
+- Architecture Decision Record `docs/adr/005-csv-export-formula-protection-and-pagination.md` and updated OpenAPI 3.0.3 contracts in `docs/openapi.yaml`.
+- 43 new Java test suites bringing total backend coverage to **61 test classes**, including all 18 controller unit suites, `BookingServiceTest`, `UserServiceTest`, `JwtAuthenticationFilterTest`, `UserPrincipalTest`, config/entity/DTO/Bean Validation suites, 5 `@DataJpaTest` repository slice suites verified against Flyway on both H2 and PostgreSQL 16, and security/export edge-case suites.
+- SAST control #25 (`CTRL-CSV-SANITIZE`) in `scripts/security-audit.py` and a Python `unittest` self-test suite (`scripts/test_security_audit.py`) integrated into GitHub Actions CI and `Makefile`.
+- Fast `make test-unit` target in `Makefile`.
+
+### Changed
+- Stabilized integration tests (`SecurityHardeningTests`, `FunctionalIntegrityTests`) by isolating the background `@Scheduled` pending-booking sweep interval during test execution.
+- Streamlined `login.js` and `register.js` and delegated shared escaping, auth, and currency formatting helpers in `profile.js`, `admin-profile.js`, `admin-dashboard.js`, `events.js`, and `bookings.js` to `window.FT` (`layout.js`).
+- Updated `CONTRIBUTING.md`, `docs/DEPLOYMENT.md`, and `README.md` for `v1.5.0`.
+
 ## [1.4.0] - 2026-12-29
 
 ### Added

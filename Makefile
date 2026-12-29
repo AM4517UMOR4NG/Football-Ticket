@@ -1,4 +1,4 @@
-.PHONY: help run test test-postgres coverage build audit lint-js check docker-up docker-down clean
+.PHONY: help run test test-unit test-postgres coverage build audit lint-js check docker-up docker-down clean
 
 MVNW := ./mvnw
 
@@ -11,6 +11,9 @@ run: ## Run FootballTix locally via Spring Boot Maven Wrapper
 test: ## Run full JUnit and Spring Boot integration test suite (H2 + Flyway + JaCoCo)
 	$(MVNW) -B test
 
+test-unit: ## Run fast isolated JUnit 5 unit tests without booting full Spring context
+	$(MVNW) -B test -Dtest='*Test'
+
 test-postgres: ## Run full integration test suite against PostgreSQL 16 (requires local Postgres)
 	$(MVNW) -B test -Dspring.profiles.active=postgres
 
@@ -20,8 +23,9 @@ coverage: test ## Generate JaCoCo HTML & XML coverage report under target/site/j
 build: ## Build runnable Spring Boot JAR (skipping tests)
 	$(MVNW) -B package -DskipTests
 
-audit: ## Run defensive static security and hardening audit (SAST)
+audit: ## Run 25-control static security audit (SAST) and auditor self-tests
 	python3 scripts/security-audit.py --fail-on MEDIUM
+	python3 -m unittest discover -s scripts -p 'test_*.py' -v
 
 lint-js: ## Validate JavaScript syntax across all static frontend modules
 	@for f in src/main/resources/static/js/*.js; do node --check "$$f" || exit 1; done

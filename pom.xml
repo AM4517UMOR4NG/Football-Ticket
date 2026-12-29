@@ -13,7 +13,7 @@
 
     <groupId>com.example</groupId>
     <artifactId>ticket-booking</artifactId>
-    <version>1.4.0</version>
+    <version>1.5.0</version>
     <name>FootballTix</name>
     <description>Football match ticketing platform built with Spring Boot 3, Java 17, JPA row locking, Midtrans Snap, and ZXing QR passes.</description>
     <url>https://github.com/AM4517UMOR4NG/Football-Ticket</url>

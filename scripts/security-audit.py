@@ -894,6 +894,36 @@ class SecurityAuditor:
             "Real JWT revocation (password change + force-logout-all) and live audit logs are wired",
         )
 
+        # CSV export spreadsheet formula injection protection
+        export_svc = svc_dir / "BookingExportService.java"
+        csv_util = self.repo_root / "src/main/java/com/example/ticketbooking/util/CsvSanitizer.java"
+        csv_ok = True
+        if export_svc.exists():
+            etext = self.read_text(export_svc) or ""
+            ctext = self.read_text(csv_util) or "" if csv_util.exists() else ""
+            uses_sanitizer = "CsvSanitizer.escapeCell" in etext
+            blocks_triggers = all(
+                marker in ctext for marker in ("'='", "'+'", "'-'", "'@'", "'\\t'", "'\\r'")
+            )
+            if not (uses_sanitizer and blocks_triggers):
+                csv_ok = False
+                self.add_finding(
+                    "INT-003",
+                    "INTEGRITY",
+                    "MEDIUM",
+                    export_svc,
+                    1,
+                    "CSV booking export lacks OWASP spreadsheet formula injection neutralization",
+                    "BookingExportService must format cells via CsvSanitizer neutralizing =, +, -, @, tab, and CR.",
+                    "Route all CSV cells through `CsvSanitizer.escapeCell(...)`.",
+                )
+        self.add_control(
+            "CTRL-CSV-SANITIZE",
+            "INTEGRITY",
+            csv_ok,
+            "CSV booking exports enforce RFC-4180 quoting and OWASP formula neutralization",
+        )
+
     # ------------------------------------------------------------------
     # 4. Java SAST & Memory Hygiene Checks
     # ------------------------------------------------------------------

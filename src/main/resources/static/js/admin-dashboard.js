@@ -262,9 +262,7 @@ function getStatusClass(status) {
 // --- Helper function to escape HTML ---
 function escapeHtml(text) {
     if (text === null || text === undefined) return '-';
-    const div = document.createElement('div');
-    div.textContent = String(text);
-    return div.innerHTML;
+    return window.FT ? window.FT.escapeHtml(text) : String(text);
 }
 
 // --- Chart.js: User Role Pie Chart ---
@@ -521,10 +519,40 @@ async function initAdminDashboard() {
     }
 }
 
+// --- Export bookings CSV (sanitized by backend CsvSanitizer) ---
+async function exportAdminBookingsCsv() {
+    try {
+        const isAuthenticated = await checkAdminAuth();
+        if (!isAuthenticated) return;
+
+        const token = localStorage.getItem('accessToken');
+        const response = await fetch(`${API_BASE_URL}/bookings/export`, {
+            headers: { 'Authorization': `Bearer ${token}` }
+        });
+        if (!response.ok) {
+            throw new Error(`Export failed (HTTP ${response.status})`);
+        }
+        const blob = await response.blob();
+        const url = URL.createObjectURL(blob);
+        const link = document.createElement('a');
+        link.href = url;
+        link.download = 'footballtix-bookings.csv';
+        document.body.appendChild(link);
+        link.click();
+        link.remove();
+        URL.revokeObjectURL(url);
+        showToast('Bookings CSV exported successfully!');
+    } catch (error) {
+        console.error('CSV export error:', error);
+        showToast(`Failed to export CSV: ${error.message}`, true);
+    }
+}
+
 // --- Expose functions to global scope for HTML onclick handlers ---
 window.deleteUser = deleteUser;
 window.deleteBooking = deleteBooking;
 window.refreshAllData = refreshAllData;
+window.exportAdminBookingsCsv = exportAdminBookingsCsv;
 window.handleLogout = function () {
     if (window.FootballTixLayout) {
         window.FootballTixLayout.logout();
