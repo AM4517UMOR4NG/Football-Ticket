@@ -862,6 +862,92 @@ paths:
         '200':
           description: All bookings
 
+  /api/admin/bookings/export:
+    get:
+      tags: [Admin]
+      summary: Export bookings and gate check-in audit fields as RFC-4180 formula-sanitized CSV (ADMIN)
+      security:
+        - bearerAuth: []
+      parameters:
+        - in: query
+          name: status
+          required: false
+          schema:
+            type: string
+            enum: [PENDING, CONFIRMED, CANCELLED, COMPLETED]
+      responses:
+        '200':
+          description: Sanitized CSV report attachment
+          content:
+            text/csv:
+              schema:
+                type: string
+
+  /api/cashier/dashboard/bookings/export:
+    get:
+      tags: [Cashier]
+      summary: Export cashier bookings and check-in timestamps as sanitized CSV (CASHIER, ADMIN)
+      security:
+        - bearerAuth: []
+      parameters:
+        - in: query
+          name: status
+          required: false
+          schema:
+            type: string
+            enum: [PENDING, CONFIRMED, CANCELLED, COMPLETED]
+      responses:
+        '200':
+          description: Sanitized CSV report attachment
+          content:
+            text/csv:
+              schema:
+                type: string
+
+  /api/events/paged:
+    get:
+      tags: [Events]
+      summary: Paginated and allowlist-sorted fixture listing (size clamped 1-50)
+      parameters:
+        - in: query
+          name: page
+          schema:
+            type: integer
+            default: 0
+        - in: query
+          name: size
+          schema:
+            type: integer
+            default: 10
+            maximum: 50
+        - in: query
+          name: sortBy
+          schema:
+            type: string
+            enum: [eventDate, price, title, availableSeats]
+            default: eventDate
+        - in: query
+          name: sortDir
+          schema:
+            type: string
+            enum: [asc, desc]
+            default: asc
+        - in: query
+          name: league
+          schema:
+            type: string
+        - in: query
+          name: query
+          schema:
+            type: string
+        - in: query
+          name: status
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Paginated fixtures response
+
   /api/admin/audit-logs:
     get:
       tags: [Admin]

@@ -113,4 +113,44 @@ class EventServiceImplTest {
         assertThatThrownBy(() -> eventService.deleteEvent(404L))
                 .isInstanceOf(ResourceNotFoundException.class);
     }
+
+    @Test
+    void paginatesAndSortsEventsUsingAllowlistAndSizeClamping() {
+        Event cheap = new Event();
+        cheap.setId(1L);
+        cheap.setTitle("Alpha FC vs Beta");
+        cheap.setVenue("Venue A");
+        cheap.setEventDate(LocalDateTime.now().plusDays(10));
+        cheap.setTotalSeats(100);
+        cheap.setAvailableSeats(80);
+        cheap.setPrice(new BigDecimal("100000"));
+        cheap.setStatus(Event.EventStatus.ACTIVE);
+
+        Event expensive = new Event();
+        expensive.setId(2L);
+        expensive.setTitle("Zeta FC vs Gamma");
+        expensive.setVenue("Venue B");
+        expensive.setEventDate(LocalDateTime.now().plusDays(5));
+        expensive.setTotalSeats(100);
+        expensive.setAvailableSeats(20);
+        expensive.setPrice(new BigDecimal("900000"));
+        expensive.setStatus(Event.EventStatus.ACTIVE);
+
+        when(eventRepository.findAllWithLeague()).thenReturn(List.of(cheap, expensive));
+
+        var byPriceDesc = eventService.getPagedEvents(0, 1, "price", "desc", null, null, "ACTIVE");
+        assertThat(byPriceDesc.totalItems()).isEqualTo(2);
+        assertThat(byPriceDesc.totalPages()).isEqualTo(2);
+        assertThat(byPriceDesc.hasNext()).isTrue();
+        assertThat(byPriceDesc.hasPrevious()).isFalse();
+        assertThat(byPriceDesc.items()).hasSize(1);
+        assertThat(byPriceDesc.items().get(0).title()).isEqualTo("Zeta FC vs Gamma");
+
+        // Unknown sortBy safely falls back to eventDate and size clamps to max 50
+        var clamped = eventService.getPagedEvents(-3, 500, "DROP TABLE", "asc", null, null, null);
+        assertThat(clamped.page()).isZero();
+        assertThat(clamped.size()).isEqualTo(50);
+        assertThat(clamped.sortBy()).isEqualTo("eventDate");
+        assertThat(clamped.items().get(0).title()).isEqualTo("Zeta FC vs Gamma");
+    }
 }

@@ -24,6 +24,18 @@ public class EventController {
         return ResponseEntity.ok(events);
     }
 
+    @GetMapping("/paged")
+    public ResponseEntity<com.example.ticketbooking.dto.PageResponseDTO<EventDTO>> getPagedEvents(
+            @RequestParam(defaultValue = "0") int page,
+            @RequestParam(defaultValue = "10") int size,
+            @RequestParam(defaultValue = "eventDate") String sortBy,
+            @RequestParam(defaultValue = "asc") String sortDir,
+            @RequestParam(required = false) String league,
+            @RequestParam(required = false) String query,
+            @RequestParam(required = false) String status) {
+        return ResponseEntity.ok(eventService.getPagedEvents(page, size, sortBy, sortDir, league, query, status));
+    }
+
     @GetMapping("/upcoming")
     public ResponseEntity<List<EventDTO>> getUpcomingEvents() {
         List<EventDTO> events = eventService.getUpcomingEvents();

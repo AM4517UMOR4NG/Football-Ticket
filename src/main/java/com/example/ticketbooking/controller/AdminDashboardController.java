@@ -32,6 +32,7 @@ public class AdminDashboardController {
     private final BookingRepository bookingRepository;
     private final EventRepository eventRepository;
     private final WishlistRepository wishlistRepository;
+    private final com.example.ticketbooking.service.BookingExportService bookingExportService;
 
     // User Analytics & Management
     @GetMapping("/users")
@@ -124,6 +125,16 @@ public class AdminDashboardController {
         stats.put("cancelled", bookingRepository.countByStatus(Booking.BookingStatus.CANCELLED));
         stats.put("completed", bookingRepository.countByStatus(Booking.BookingStatus.COMPLETED));
         return stats;
+    }
+
+    @GetMapping(value = "/bookings/export", produces = "text/csv")
+    public ResponseEntity<byte[]> exportBookingsCsv(@RequestParam(required = false) String status) {
+        String csv = bookingExportService.exportBookingsCsv(status);
+        return ResponseEntity.ok()
+                .header(org.springframework.http.HttpHeaders.CONTENT_DISPOSITION,
+                        "attachment; filename=\"footballtix-bookings.csv\"")
+                .contentType(org.springframework.http.MediaType.parseMediaType("text/csv; charset=UTF-8"))
+                .body(csv.getBytes(java.nio.charset.StandardCharsets.UTF_8));
     }
 
     @DeleteMapping("/bookings/{id}")

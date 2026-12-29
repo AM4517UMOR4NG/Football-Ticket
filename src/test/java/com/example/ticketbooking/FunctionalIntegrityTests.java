@@ -709,6 +709,66 @@ class FunctionalIntegrityTests {
         assertThat(eventRepository.findById(eventId).orElseThrow().getAvailableSeats()).isEqualTo(6);
     }
 
+    @Test
+    void csvBookingExportAndPagedEventsEndpointWorkEndToEnd() throws Exception {
+        User fan = registerAndFetchUser("csvfan", "Strong#Pass92");
+        String fanToken = loginAndGetToken(fan.getUsername(), "Strong#Pass92");
+        String cashierToken = loginAndGetToken("cashier1", "Alogo.situ24");
+        String adminToken = loginAndGetToken("Alogo12", "Alogo.situ24");
+
+        // Regular USER cannot export bookings CSV (403 Forbidden)
+        mockMvc.perform(get("/api/admin/bookings/export")
+                        .header("Authorization", "Bearer " + fanToken))
+                .andExpect(status().isForbidden());
+        mockMvc.perform(get("/api/cashier/dashboard/bookings/export")
+                        .header("Authorization", "Bearer " + fanToken))
+                .andExpect(status().isForbidden());
+
+        // CASHIER cannot access ADMIN export (403), but CAN access cashier export (200 text/csv)
+        mockMvc.perform(get("/api/admin/bookings/export")
+                        .header("Authorization", "Bearer " + cashierToken))
+                .andExpect(status().isForbidden());
+
+        MvcResult cashierCsv = mockMvc.perform(get("/api/cashier/dashboard/bookings/export")
+                        .header("Authorization", "Bearer " + cashierToken))
+                .andExpect(status().isOk())
+                .andExpect(content().contentTypeCompatibleWith("text/csv"))
+                .andExpect(header().string("Content-Disposition", org.hamcrest.Matchers.containsString("cashier-bookings.csv")))
+                .andReturn();
+        assertThat(cashierCsv.getResponse().getContentAsString())
+                .startsWith("booking_reference,username,event_title,venue,number_of_tickets,total_amount,status");
+
+        // ADMIN export succeeds with formula-sanitized CSV header
+        MvcResult adminCsv = mockMvc.perform(get("/api/admin/bookings/export")
+                        .header("Authorization", "Bearer " + adminToken))
+                .andExpect(status().isOk())
+                .andExpect(content().contentTypeCompatibleWith("text/csv"))
+                .andReturn();
+        assertThat(adminCsv.getResponse().getContentAsString())
+                .startsWith("booking_reference,username,event_title,venue");
+
+        // Paginated fixtures API clamps size and validates sortBy allowlist
+        mockMvc.perform(get("/api/events/paged")
+                        .param("page", "0")
+                        .param("size", "5")
+                        .param("sortBy", "price")
+                        .param("sortDir", "desc"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.page").value(0))
+                .andExpect(jsonPath("$.size").value(5))
+                .andExpect(jsonPath("$.sortBy").value("price"))
+                .andExpect(jsonPath("$.sortDir").value("desc"))
+                .andExpect(jsonPath("$.totalItems").value(org.hamcrest.Matchers.greaterThanOrEqualTo(12)))
+                .andExpect(jsonPath("$.items.length()").value(5));
+
+        mockMvc.perform(get("/api/events/paged")
+                        .param("size", "500")
+                        .param("sortBy", "invalidField"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.size").value(50))
+                .andExpect(jsonPath("$.sortBy").value("eventDate"));
+    }
+
     private User registerAndFetchUser(String prefix, String password) throws Exception {
         String suffix = UUID.randomUUID().toString().substring(0, 6);
         String username = prefix + "_" + suffix;
