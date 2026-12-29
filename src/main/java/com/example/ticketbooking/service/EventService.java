@@ -16,4 +16,6 @@ public interface EventService {
     List<EventDTO> getEventsByLeague(String league);
     List<EventDTO> searchEvents(String query, String venue, String date);
     List<EventDTO> searchEvents(String query, String venue, String date, String league);
+    com.example.ticketbooking.dto.PageResponseDTO<EventDTO> getPagedEvents(
+            int page, int size, String sortBy, String sortDir, String league, String query, String status);
 }
