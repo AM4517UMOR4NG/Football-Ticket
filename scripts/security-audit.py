@@ -575,6 +575,61 @@ class SecurityAuditor:
                     "Load explicit allowed origins from `app.cors.allowed-origins`.",
                 )
 
+        # Flyway deterministic migrations + Hibernate ddl-auto=validate check
+        migrations_dir = self.repo_root / "src/main/resources/db/migration"
+        has_v1_sql = migrations_dir.exists() and any(migrations_dir.glob("V1__*.sql"))
+        dev_props_map = self.parse_properties(self.repo_root / "src/main/resources/application.properties")
+        flyway_enabled = (dev_props_map.get("spring.flyway.enabled") or (0, ""))[1].lower() == "true"
+        ddl_validate = (dev_props_map.get("spring.jpa.hibernate.ddl-auto") or (0, ""))[1].lower() == "validate"
+        prod_ddl_validate = (props.get("spring.jpa.hibernate.ddl-auto") or (0, ""))[1].lower() == "validate"
+        flyway_ok = has_v1_sql and flyway_enabled and ddl_validate and prod_ddl_validate
+        self.add_control(
+            "CTRL-FLYWAY-VALIDATE",
+            "CONFIG",
+            flyway_ok,
+            "Flyway SQL migrations enabled with strict Hibernate ddl-auto=validate across dev and prod",
+        )
+        if not flyway_ok:
+            self.add_finding(
+                "CFG-011",
+                "CONFIG",
+                "MEDIUM",
+                self.repo_root / "src/main/resources/application.properties",
+                1,
+                "Flyway migrations or strict ddl-auto=validate missing",
+                "Expected V1__*.sql migration, spring.flyway.enabled=true, and ddl-auto=validate in dev and prod.",
+                "Enable Flyway migrations and set `spring.jpa.hibernate.ddl-auto=validate`.",
+            )
+
+        # Actuator safe minimal exposure check (block *, env, heapdump, beans, shutdown, show-details=always)
+        dangerous_actuator = {"*", "env", "heapdump", "beans", "shutdown", "threaddump", "mappings", "configprops"}
+        actuator_ok = True
+        for prop_path, prop_map in [
+            (self.repo_root / "src/main/resources/application.properties", dev_props_map),
+            (prod_props, props),
+        ]:
+            exp = (prop_map.get("management.endpoints.web.exposure.include") or (0, ""))[1]
+            exposed = {x.strip().lower() for x in exp.split(",") if x.strip()}
+            details = (prop_map.get("management.endpoint.health.show-details") or (0, ""))[1].lower()
+            if not exposed or (exposed & dangerous_actuator) or details != "never":
+                actuator_ok = False
+                self.add_finding(
+                    "CFG-012",
+                    "CONFIG",
+                    "HIGH",
+                    prop_path,
+                    1,
+                    "Unsafe Spring Boot Actuator endpoint exposure or health detail leakage",
+                    f"exposure='{exp}', show-details='{details}'.",
+                    "Restrict `management.endpoints.web.exposure.include=health,info` and `management.endpoint.health.show-details=never`.",
+                )
+        self.add_control(
+            "CTRL-ACTUATOR-SAFE",
+            "CONFIG",
+            actuator_ok,
+            "Actuator exposes only minimal health/info probes with show-details=never",
+        )
+
     # ------------------------------------------------------------------
     # 3. RBAC, OAuth2, QR Integrity, Booking Anti-DoS & Token Revocation
     # ------------------------------------------------------------------

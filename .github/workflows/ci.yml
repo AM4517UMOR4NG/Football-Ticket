@@ -32,11 +32,88 @@ jobs:
       - name: Make Maven Wrapper executable
         run: chmod +x mvnw
 
-      - name: Run unit and integration tests
+      - name: Run unit and integration tests with JaCoCo coverage
         run: ./mvnw -B test
+
+      - name: Publish JaCoCo coverage summary
+        run: |
+          python3 - <<'PY'
+          import xml.etree.ElementTree as ET, os, pathlib
+          report = pathlib.Path("target/site/jacoco/jacoco.xml")
+          if not report.exists():
+              print("JaCoCo XML report not found")
+              raise SystemExit(0)
+          root = ET.parse(report).getroot()
+          rows = []
+          for c in root.findall("counter"):
+              ctype = c.attrib["type"]
+              missed = int(c.attrib["missed"])
+              covered = int(c.attrib["covered"])
+              total = missed + covered
+              pct = (covered / total * 100.0) if total else 0.0
+              rows.append((ctype, covered, total, pct))
+          lines = ["### JaCoCo Test Coverage (JDK 17 / H2)", "", "| Metric | Covered | Total | Coverage |", "| --- | ---: | ---: | ---: |"]
+          for ctype, covered, total, pct in rows:
+              lines.append(f"| {ctype} | {covered} | {total} | **{pct:.1f}%** |")
+          summary = "\n".join(lines) + "\n"
+          print(summary)
+          gh_summary = os.environ.get("GITHUB_STEP_SUMMARY")
+          if gh_summary:
+              with open(gh_summary, "a", encoding="utf-8") as fh:
+                  fh.write(summary)
+          PY
 
       - name: Verify Spring Boot JAR packaging
         run: ./mvnw -B package -DskipTests
+
+  postgres-integration:
+    name: PostgreSQL 16 + Flyway Integration
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_DB: footballtix
+          POSTGRES_USER: footballtix
+          POSTGRES_PASSWORD: footballtix_ci_pass
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd="pg_isready -U footballtix -d footballtix"
+          --health-interval=5s
+          --health-timeout=5s
+          --health-retries=10
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '17'
+          cache: maven
+
+      - name: Make Maven Wrapper executable
+        run: chmod +x mvnw
+
+      - name: Run full test suite against live PostgreSQL 16 (Flyway V1+V2 + Hibernate validate)
+        env:
+          SPRING_PROFILES_ACTIVE: postgres
+          SPRING_DATASOURCE_URL: jdbc:postgresql://localhost:5432/footballtix
+          SPRING_DATASOURCE_USERNAME: footballtix
+          SPRING_DATASOURCE_PASSWORD: footballtix_ci_pass
+        run: ./mvnw -B test -Dspring.profiles.active=postgres
+
+  docker-build:
+    name: Docker Image Build
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Build multi-stage Docker image
+        run: docker build -t footballtix:ci .
 
   frontend-checks:
     name: Frontend JS Syntax Validation
