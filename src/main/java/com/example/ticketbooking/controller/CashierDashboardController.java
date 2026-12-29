@@ -29,6 +29,7 @@ public class CashierDashboardController {
     private static final Logger logger = LoggerFactory.getLogger(CashierDashboardController.class);
     private final BookingRepository bookingRepository;
     private final BookingService bookingService;
+    private final com.example.ticketbooking.service.BookingExportService bookingExportService;
 
     @GetMapping("/bookings")
     @Transactional(readOnly = true)
@@ -61,6 +62,16 @@ public class CashierDashboardController {
             logger.warn("Invalid booking status filter requested: {}", status);
             return java.util.Collections.emptyList();
         }
+    }
+
+    @GetMapping(value = "/bookings/export", produces = "text/csv")
+    public ResponseEntity<byte[]> exportBookingsCsv(@RequestParam(required = false) String status) {
+        String csv = bookingExportService.exportBookingsCsv(status);
+        return ResponseEntity.ok()
+                .header(org.springframework.http.HttpHeaders.CONTENT_DISPOSITION,
+                        "attachment; filename=\"cashier-bookings.csv\"")
+                .contentType(org.springframework.http.MediaType.parseMediaType("text/csv; charset=UTF-8"))
+                .body(csv.getBytes(java.nio.charset.StandardCharsets.UTF_8));
     }
 
     /**
