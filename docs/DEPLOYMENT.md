@@ -23,7 +23,7 @@ Run the application with the `prod` Spring profile (`SPRING_PROFILES_ACTIVE=prod
 
 ## 2. Database and Flyway Migrations
 
-Local `./mvnw spring-boot:run` uses H2 in-memory storage, while `docker compose up --build` boots a persistent **PostgreSQL 16** container (`postgres` profile). In both modes, Flyway automatically executes `src/main/resources/db/migration/V1__init_schema.sql` and Hibernate verifies schema parity via `spring.jpa.hibernate.ddl-auto=validate`.
+Local `./mvnw spring-boot:run` uses H2 in-memory storage, while `docker compose up --build` boots a persistent **PostgreSQL 16** container (`postgres` profile). In both modes, Flyway automatically executes `src/main/resources/db/migration/V1__init_schema.sql` and `V2__add_booking_idempotency_key.sql`, and Hibernate verifies schema parity via `spring.jpa.hibernate.ddl-auto=validate`.
 
 For managed PostgreSQL in production (`SPRING_PROFILES_ACTIVE=prod`), provide:
 
@@ -38,12 +38,15 @@ SPRING_DATASOURCE_PASSWORD=<strong-password>
 Build and run the multi-stage non-root Docker image:
 
 ```bash
-docker build -t footballtix:1.1.0 .
+docker build -t footballtix:1.4.0 .
 
 docker run -d \
   --name footballtix \
   -p 8080:8080 \
   -e SPRING_PROFILES_ACTIVE=prod \
+  -e SPRING_DATASOURCE_URL="jdbc:postgresql://db-host:5432/footballtix" \
+  -e SPRING_DATASOURCE_USERNAME="footballtix" \
+  -e SPRING_DATASOURCE_PASSWORD="$DB_PASSWORD" \
   -e JWT_SECRET="$(openssl rand -hex 48)" \
   -e APP_BASE_URL="https://tickets.example.com" \
   -e CORS_ALLOWED_ORIGINS="https://tickets.example.com" \
@@ -51,16 +54,19 @@ docker run -d \
   -e MIDTRANS_CLIENT_KEY="$MIDTRANS_CLIENT_KEY" \
   -e MIDTRANS_IS_PRODUCTION=true \
   -e TRUST_PROXY_HEADERS=true \
-  footballtix:1.1.0
+  footballtix:1.4.0
 ```
 
-## 4. Reverse Proxy and TLS
+## 4. Reverse Proxy, TLS, and Health Probes
 
 Terminate TLS at Nginx, Caddy, or a cloud load balancer in front of port `8080`:
 
-- Forward `X-Forwarded-For` and `X-Forwarded-Proto: https` (and set `TRUST_PROXY_HEADERS=true` so rate limiting and security audit logs see real client IPs).
+- Forward `X-Forwarded-For`, `X-Forwarded-Proto: https`, and `X-Request-Id` (set `TRUST_PROXY_HEADERS=true` so rate limiting and security audit logs see real client IPs, while `RequestCorrelationFilter` propagates sanitized `X-Request-Id` headers across SLF4J MDC logs).
 - Ensure HTTPS is enforced so `Strict-Transport-Security` (HSTS) and `Secure` cookies take effect.
-- Expose the healthcheck target `GET /api/events/stats` for load balancer liveness/readiness probes.
+- Point container and load balancer probes to Spring Boot Actuator endpoints:
+  - General health: `GET /actuator/health`
+  - Liveness probe: `GET /actuator/health/liveness`
+  - Readiness probe: `GET /actuator/health/readiness`
 
 ## 5. Pre-Release Verification
 
@@ -70,4 +76,4 @@ Run the full local CI suite before tagging a release:
 make check
 ```
 
-This runs Maven unit/integration tests (`./mvnw -B test`), static JS syntax validation (`node --check`), and the static security audit (`python3 scripts/security-audit.py --fail-on MEDIUM`).
+This runs Maven unit/integration tests with JaCoCo coverage (`./mvnw -B test`), static JS syntax validation (`node --check`), and the 24-control static security audit (`python3 scripts/security-audit.py --fail-on MEDIUM`).
