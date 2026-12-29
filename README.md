@@ -126,10 +126,10 @@ For rationale behind concurrency locking, token revocation, webhook handling, an
 | Layer | Technologies |
 | --- | --- |
 | **Backend** | Java 17, Spring Boot 3.4.5, Spring Web, Spring Data JPA, Spring Security, Spring Boot Actuator, Bean Validation |
-| **Authentication** | JJWT 0.11.5 (HS512), Google API Client 2.2.0 (`emailVerified` check), BCrypt |
-| **Payments & QR** | Midtrans Java Library 3.2.1 (Snap), Google ZXing Core & JavaSE 3.5.3 |
+| **Authentication** | JJWT 0.13.0 (HS512), Google API Client 2.9.4 (`emailVerified` check), BCrypt |
+| **Payments & QR** | Midtrans Java Library 3.2.2 (Snap), Google ZXing Core & JavaSE 3.5.3 |
 | **Database & Migrations** | PostgreSQL 16 (`postgres`/`prod` profiles & CI), H2 (`mem:testdb` for local/CI), Flyway (`V1`, `V2`), Hibernate `ddl-auto=validate` |
-| **Observability & Quality** | Actuator Liveness/Readiness Probes, `X-Request-Id` SLF4J MDC Tracing, JaCoCo Coverage, 24-Control SAST Auditor |
+| **Observability & Quality** | Actuator Liveness/Readiness Probes, `X-Request-Id` SLF4J MDC Tracing, JaCoCo 0.8.16 Coverage, 24-Control SAST Auditor |
 | **Frontend** | Static HTML5 (21 pages), Tailwind CSS, Barlow & Barlow Condensed, Shared `layout.js` Shell & Vanilla ES6+ |
 | **DevOps & CI** | Multi-stage non-root Docker (Eclipse Temurin 17 Alpine), Docker Compose (App + PostgreSQL 16), Makefile, Dependabot, 5-Job GitHub Actions CI |
 
@@ -253,6 +253,7 @@ for f in src/main/resources/static/js/*.js; do node --check "$f"; done
 | [`SecurityHardeningTests`](src/test/java/com/example/ticketbooking/SecurityHardeningTests.java) | Role escalation blocking, webhook SHA-512 & amount integrity, JWT revocation (`change-password` & `force-logout-all`), maintenance mode, booking anti-hoarding cap & expiration, security headers |
 | [`ProductionHardeningTests`](src/test/java/com/example/ticketbooking/controller/ProductionHardeningTests.java) | Google OAuth2 pre-account takeover & staff auto-link prevention, `prod` JWT fail-fast validation, `prod` default seeding lockout |
 | [`FunctionalIntegrityTests`](src/test/java/com/example/ticketbooking/FunctionalIntegrityTests.java) | Concurrent seat locking, `Idempotency-Key` replay/conflict/concurrency retries, cancellation seat restoration, HMAC-signed QR verification, gate check-in anti-double-entry & concurrency, wishlist & dashboard flows |
+| **Security & Service Unit Suites (12 classes)** | Fast isolated JUnit 5 + Mockito tests covering `JwtTokenProvider` (JJWT 0.13), `PasswordValidationService`, `RequestCorrelationFilter`, `RateLimitFilter`, `SecurityAuditService`, `UserDetailsServiceImpl`, `QrCodeService`, `MidtransService`, `GlobalExceptionHandler`, `EventServiceImpl`, `LeagueServiceImpl`, and `WishlistService` |
 
 Vulnerability reporting guidelines are documented in [`SECURITY.md`](SECURITY.md).
 

@@ -6,6 +6,13 @@ updates:
       interval: "weekly"
       day: "monday"
     open-pull-requests-limit: 5
+    groups:
+      jjwt:
+        patterns:
+          - "io.jsonwebtoken:*"
+      zxing:
+        patterns:
+          - "com.google.zxing:*"
     labels:
       - "dependencies"
       - "java"
@@ -26,6 +33,9 @@ updates:
       interval: "weekly"
       day: "monday"
     open-pull-requests-limit: 3
+    ignore:
+      - dependency-name: "eclipse-temurin"
+        update-types: ["version-update:semver-major"]
     labels:
       - "dependencies"
       - "docker"

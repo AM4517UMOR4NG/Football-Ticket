@@ -123,12 +123,12 @@ public class JwtTokenProvider {
         Date expiryDate = new Date(issuedAtMs + jwtExpirationMs);
 
         return Jwts.builder()
-                .setSubject(username)
-                .setIssuedAt(issuedAt)
-                .setExpiration(expiryDate)
+                .subject(username)
+                .issuedAt(issuedAt)
+                .expiration(expiryDate)
                 .claim("tv", tokenVersion)
                 .claim("iat_ms", issuedAtMs)
-                .signWith(getSigningKey(), SignatureAlgorithm.HS512)
+                .signWith(getSigningKey(), Jwts.SIG.HS512)
                 .compact();
     }
 
@@ -146,11 +146,11 @@ public class JwtTokenProvider {
     }
 
     public Claims parseClaims(String token) {
-        return Jwts.parserBuilder()
-                .setSigningKey(getSigningKey())
+        return Jwts.parser()
+                .verifyWith(getSigningKey())
                 .build()
-                .parseClaimsJws(token)
-                .getBody();
+                .parseSignedClaims(token)
+                .getPayload();
     }
 
     public String getUsernameFromToken(String token) {
