@@ -44,6 +44,7 @@
         <java.version>17</java.version>
         <jjwt.version>0.13.0</jjwt.version>
         <zxing.version>3.6.0</zxing.version>
+        <springdoc.version>2.8.6</springdoc.version>
     </properties>
 
     <dependencies>
@@ -53,10 +54,23 @@
             <artifactId>spring-boot-starter-web</artifactId>
         </dependency>
 
-        <!-- Spring Boot Actuator (Health, Liveness, Readiness & Info Probes) -->
+        <!-- Spring Boot Actuator (Health, Liveness, Readiness, Info & Prometheus Probes) -->
         <dependency>
             <groupId>org.springframework.boot</groupId>
             <artifactId>spring-boot-starter-actuator</artifactId>
+        </dependency>
+
+        <!-- Micrometer Prometheus Registry -->
+        <dependency>
+            <groupId>io.micrometer</groupId>
+            <artifactId>micrometer-registry-prometheus</artifactId>
+        </dependency>
+
+        <!-- SpringDoc OpenAPI 3 & Interactive Swagger UI (disabled by default in prod) -->
+        <dependency>
+            <groupId>org.springdoc</groupId>
+            <artifactId>springdoc-openapi-starter-webmvc-ui</artifactId>
+            <version>${springdoc.version}</version>
         </dependency>
 
         <!-- Spring Boot Data JPA -->
