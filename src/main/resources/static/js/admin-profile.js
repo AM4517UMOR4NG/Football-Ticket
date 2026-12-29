@@ -15,27 +15,24 @@
     };
 
     function getToken() {
-        return localStorage.getItem('accessToken') || sessionStorage.getItem('accessToken');
+        return window.FT?.getAuthState?.().token
+            || localStorage.getItem('accessToken')
+            || sessionStorage.getItem('accessToken');
     }
 
     function getStoredRole() {
-        return (localStorage.getItem('userRole') || sessionStorage.getItem('userRole') || '').toUpperCase();
+        return window.FT?.getAuthState?.().role
+            || (localStorage.getItem('userRole') || sessionStorage.getItem('userRole') || '').toUpperCase();
     }
 
     function escapeHtml(str) {
-        return String(str ?? '').replace(/[&<>"']/g, s => ({
-            '&': '&amp;',
-            '<': '&lt;',
-            '>': '&gt;',
-            '"': '&quot;',
-            "'": '&#39;'
-        }[s]));
+        return window.FT ? window.FT.escapeHtml(str) : String(str ?? '');
     }
 
     function formatIdr(amount) {
         const numeric = Number(amount);
         if (!Number.isFinite(numeric)) return 'Rp 0';
-        return 'Rp ' + new Intl.NumberFormat('id-ID', { maximumFractionDigits: 0 }).format(numeric);
+        return window.FT ? window.FT.formatCurrency(numeric) : ('Rp ' + numeric.toLocaleString('id-ID'));
     }
 
     function formatDateTime(isoValue) {
