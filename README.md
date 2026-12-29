@@ -42,7 +42,7 @@
 
 <div align="center">
   <img src="docs/assets/showcase.png" alt="FootballTix v1.6.0 Live UI Composite: Dark Mode Home, Paginated Match Catalog, Digital QR Pass, and Cashier Gate Check-In Desk" width="100%" />
-  <p><sub>Captured directly from a running <b>FootballTix v1.6.0</b> instance: matchday theming, server-side paginated fixtures, ZXing HMAC-SHA256 digital QR passes, and the Cashier Gate Check-In desk.</sub></p>
+  <p><em>Captured directly from a running FootballTix v1.6.0 instance: matchday theming, server-side paginated fixtures, ZXing HMAC-SHA256 digital QR passes, and the Cashier Gate Check-In desk.</em></p>
 </div>
 
 ### Interface Gallery
@@ -51,49 +51,41 @@
   <tr>
     <td width="50%" align="center" valign="top">
       <img src="docs/assets/ui-home-dark.png" alt="FootballTix Dark Mode Matchday Home" width="100%" />
-      <br />
-      <sub><b>Dark Mode Matchday Home</b><br />High-contrast dark theme with live box office league and fixture counters.</sub>
+      <p><strong>Dark Mode Matchday Home</strong><br />High-contrast dark theme with live box office league and fixture counters.</p>
     </td>
     <td width="50%" align="center" valign="top">
       <img src="docs/assets/ui-home-light.png" alt="FootballTix Light Mode Box Office" width="100%" />
-      <br />
-      <sub><b>Light Mode Box Office</b><br />Daylight theme powered by the shared <code>layout.js</code> shell and persistent theme toggle.</sub>
+      <p><strong>Light Mode Box Office</strong><br />Daylight theme powered by the shared <code>layout.js</code> shell and theme toggle.</p>
     </td>
   </tr>
   <tr>
     <td width="50%" align="center" valign="top">
       <img src="docs/assets/ui-catalog.png" alt="FootballTix Paginated and Sorted Matches Catalog" width="100%" />
-      <br />
-      <sub><b>Paginated &amp; Sorted Matches Catalog</b><br />Server-side sorting, league filters, configurable page sizes, and Grid/List view switching.</sub>
+      <p><strong>Paginated &amp; Sorted Matches Catalog</strong><br />Server-side sorting, league filters, page sizes, and Grid/List switching.</p>
     </td>
     <td width="50%" align="center" valign="top">
       <img src="docs/assets/ui-checkout.png" alt="FootballTix Ticket Checkout and Seat Allocation" width="100%" />
-      <br />
-      <sub><b>Ticket Checkout &amp; Live Seat Counts</b><br />Real-time remaining seat availability and order summary backed by <code>PESSIMISTIC_WRITE</code> locks.</sub>
+      <p><strong>Ticket Checkout &amp; Live Seat Counts</strong><br />Real-time seat availability backed by JPA <code>PESSIMISTIC_WRITE</code> locks.</p>
     </td>
   </tr>
   <tr>
     <td width="50%" align="center" valign="top">
       <img src="docs/assets/ui-qr-pass.png" alt="FootballTix My Bookings and HMAC-SHA256 Digital QR Pass" width="100%" />
-      <br />
-      <sub><b>My Bookings &amp; Digital QR Pass</b><br />Downloadable ISO/IEC 18004 ZXing PNG ticket passes signed with HMAC-SHA256.</sub>
+      <p><strong>My Bookings &amp; Digital QR Pass</strong><br />Downloadable ZXing PNG passes signed with domain-derived HMAC-SHA256.</p>
     </td>
     <td width="50%" align="center" valign="top">
       <img src="docs/assets/ui-cashier.png" alt="FootballTix Cashier Gate QR Check-In Desk" width="100%" />
-      <br />
-      <sub><b>Cashier Gate Check-In Desk</b><br />Live box office KPIs, HMAC QR verification with anti-replay locking, and sanitized CSV export.</sub>
+      <p><strong>Cashier Gate Check-In Desk</strong><br />Live box office KPIs, anti-replay QR validation, and sanitized CSV export.</p>
     </td>
   </tr>
   <tr>
     <td width="50%" align="center" valign="top">
       <img src="docs/assets/ui-admin.png" alt="FootballTix Admin Analytics Dashboard" width="100%" />
-      <br />
-      <sub><b>Admin Analytics Dashboard</b><br />Real-time user and booking charts alongside league/match CRUD, maintenance mode, and JWT revocation.</sub>
+      <p><strong>Admin Analytics Dashboard</strong><br />Live role and booking doughnut charts, user management, and CSV exports.</p>
     </td>
     <td width="50%" align="center" valign="top">
       <img src="docs/assets/ui-swagger.png" alt="FootballTix Interactive OpenAPI 3 Swagger UI" width="100%" />
-      <br />
-      <sub><b>Interactive OpenAPI 3 / Swagger UI</b><br />Built-in OAS 3.1 explorer with JWT Bearer auth (disabled by default in <code>prod</code>).</sub>
+      <p><strong>Interactive OpenAPI 3 / Swagger UI</strong><br />Built-in OAS 3.1 explorer with JWT Bearer auth (off in <code>prod</code>).</p>
     </td>
   </tr>
 </table>
