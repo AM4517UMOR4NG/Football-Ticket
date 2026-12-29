@@ -265,10 +265,41 @@ async function performGateCheckIn(rawInput) {
     }
 }
 
+async function exportCashierCsv() {
+    const token = localStorage.getItem('accessToken') || localStorage.getItem('jwtToken');
+    const status = document.getElementById('status-filter')?.value || '';
+    const url = status
+        ? `/api/cashier/dashboard/bookings/export?status=${encodeURIComponent(status)}`
+        : '/api/cashier/dashboard/bookings/export';
+    try {
+        const res = await fetch(url, {
+            headers: token ? { 'Authorization': `Bearer ${token}` } : {}
+        });
+        if (!res.ok) {
+            throw new Error(`Export failed (HTTP ${res.status})`);
+        }
+        const blob = await res.blob();
+        const objectUrl = URL.createObjectURL(blob);
+        const link = document.createElement('a');
+        link.href = objectUrl;
+        link.download = status ? `cashier-bookings-${status.toLowerCase()}.csv` : 'cashier-bookings.csv';
+        document.body.appendChild(link);
+        link.click();
+        link.remove();
+        URL.revokeObjectURL(objectUrl);
+        showToast('CSV export downloaded');
+    } catch (error) {
+        console.error('CSV export failed:', error);
+        showToast(error.message || 'Failed to export CSV', true);
+    }
+}
+
 document.addEventListener('DOMContentLoaded', () => {
     const btn = document.getElementById('checkin-submit-btn');
     const input = document.getElementById('checkin-input');
+    const exportBtn = document.getElementById('export-csv-btn');
     if (btn) btn.addEventListener('click', () => performGateCheckIn());
+    if (exportBtn) exportBtn.addEventListener('click', exportCashierCsv);
     if (input) {
         input.addEventListener('keydown', (e) => {
             if (e.key === 'Enter') {
