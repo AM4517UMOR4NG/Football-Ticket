@@ -109,6 +109,76 @@ public class EventServiceImpl implements EventService {
     }
 
     @Override
+    @Transactional(readOnly = true)
+    public com.example.ticketbooking.dto.PageResponseDTO<EventDTO> getPagedEvents(
+            int page, int size, String sortBy, String sortDir, String league, String query, String status) {
+        int safePage = Math.max(0, page);
+        int safeSize = Math.max(1, Math.min(size, 50));
+        String normalizedSortBy = normalizeSortField(sortBy);
+        boolean descending = "desc".equalsIgnoreCase(sortDir);
+        String normalizedSortDir = descending ? "desc" : "asc";
+
+        java.util.Comparator<Event> comparator = buildEventComparator(normalizedSortBy);
+        if (descending) {
+            comparator = comparator.reversed();
+        }
+
+        List<Event> filtered = eventRepository.findAllWithLeague().stream()
+                .filter(e -> matchesSearchCriteria(e, query, null, null, league))
+                .filter(e -> status == null || status.isBlank()
+                        || (e.getStatus() != null && e.getStatus().name().equalsIgnoreCase(status.trim())))
+                .sorted(comparator)
+                .collect(Collectors.toList());
+
+        long totalItems = filtered.size();
+        int totalPages = totalItems == 0 ? 0 : (int) Math.ceil((double) totalItems / safeSize);
+        int fromIdx = safePage * safeSize;
+        List<EventDTO> pageItems;
+        if (fromIdx >= filtered.size()) {
+            pageItems = java.util.Collections.emptyList();
+        } else {
+            int toIdx = Math.min(fromIdx + safeSize, filtered.size());
+            pageItems = filtered.subList(fromIdx, toIdx).stream()
+                    .map(this::mapToDTO)
+                    .collect(Collectors.toList());
+        }
+
+        return new com.example.ticketbooking.dto.PageResponseDTO<>(
+                pageItems,
+                safePage,
+                safeSize,
+                totalItems,
+                totalPages,
+                safePage + 1 < totalPages,
+                safePage > 0 && totalPages > 0,
+                normalizedSortBy,
+                normalizedSortDir);
+    }
+
+    private String normalizeSortField(String sortBy) {
+        if (sortBy == null || sortBy.isBlank()) {
+            return "eventDate";
+        }
+        return switch (sortBy.trim()) {
+            case "price", "title", "availableSeats", "eventDate" -> sortBy.trim();
+            default -> "eventDate";
+        };
+    }
+
+    private java.util.Comparator<Event> buildEventComparator(String sortField) {
+        return switch (sortField) {
+            case "price" -> java.util.Comparator.comparing(
+                    Event::getPrice, java.util.Comparator.nullsLast(java.util.Comparator.naturalOrder()));
+            case "title" -> java.util.Comparator.comparing(
+                    e -> e.getTitle() != null ? e.getTitle().toLowerCase(Locale.ROOT) : "");
+            case "availableSeats" -> java.util.Comparator.comparing(
+                    Event::getAvailableSeats, java.util.Comparator.nullsLast(java.util.Comparator.naturalOrder()));
+            default -> java.util.Comparator.comparing(
+                    Event::getEventDate, java.util.Comparator.nullsLast(java.util.Comparator.naturalOrder()));
+        };
+    }
+
+    @Override
     @Transactional
     public void updateEvent(Long id, EventDTO eventDTO) {
         validateEventDTO(eventDTO);
