@@ -31,6 +31,10 @@ public class GlobalExceptionHandler {
         if (request != null) {
             body.put("path", request.getRequestURI());
         }
+        String requestId = org.slf4j.MDC.get(com.example.ticketbooking.security.RequestCorrelationFilter.MDC_KEY);
+        if (requestId != null && !requestId.isBlank()) {
+            body.put("requestId", requestId);
+        }
         return body;
     }
 
@@ -40,8 +44,8 @@ public class GlobalExceptionHandler {
                 .body(buildBody(HttpStatus.BAD_REQUEST, ex.getMessage(), req, "Bad Request"));
     }
 
-    @ExceptionHandler(IllegalStateException.class)
-    public ResponseEntity<Map<String, Object>> handleIllegalState(IllegalStateException ex, HttpServletRequest req) {
+    @ExceptionHandler({ IllegalStateException.class, IdempotencyConflictException.class })
+    public ResponseEntity<Map<String, Object>> handleIllegalState(RuntimeException ex, HttpServletRequest req) {
         return ResponseEntity.status(HttpStatus.CONFLICT)
                 .body(buildBody(HttpStatus.CONFLICT, ex.getMessage(), req, "Conflict"));
     }
