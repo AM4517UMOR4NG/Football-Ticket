@@ -44,7 +44,8 @@ class EventControllerTest {
         when(eventService.getUpcomingEvents()).thenReturn(List.of(e1, e2, e3, e4));
         when(eventService.getEventsByLeague("premier")).thenReturn(List.of(e1));
         when(eventService.searchEvents("Match", null, null, null)).thenReturn(List.of(e1));
-        PageResponseDTO<EventDTO> page = new PageResponseDTO<>(List.of(e1), 0, 10, 1, 1, true, true);
+        PageResponseDTO<EventDTO> page = new PageResponseDTO<>(
+                List.of(e1), 0, 10, 1L, 1, false, false, "eventDate", "asc");
         when(eventService.getPagedEvents(0, 10, "eventDate", "asc", null, null, null)).thenReturn(page);
 
         assertEquals(2, controller.getAllEvents().getBody().size());
@@ -52,7 +53,7 @@ class EventControllerTest {
         assertEquals(4, controller.getUpcomingEvents().getBody().size());
         assertEquals(1, controller.getEventsByLeague("premier").getBody().size());
         assertEquals(1, controller.searchEvents("Match", null, null, null).getBody().size());
-        assertEquals(1, controller.getPagedEvents(0, 10, "eventDate", "asc", null, null, null).getBody().content().size());
+        assertEquals(1, controller.getPagedEvents(0, 10, "eventDate", "asc", null, null, null).getBody().items().size());
         assertEquals(6, controller.getAvailableLeagues().getBody().size());
 
         ResponseEntity<Map<String, Object>> stats = controller.getEventStats();
