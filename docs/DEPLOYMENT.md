@@ -14,6 +14,7 @@ Run the application with the `prod` Spring profile (`SPRING_PROFILES_ACTIVE=prod
 | `CORS_ALLOWED_ORIGINS` | Yes | Exact comma-separated frontend origins, no wildcards (`*`) |
 | `H2_CONSOLE_ENABLED` | Keep `false` | Forced `false` in `application-prod.properties` and `Dockerfile` |
 | `APP_SEED_DEFAULT_USERS` | Keep `false` | Default dev `ADMIN`/`CASHIER` seeding is disabled in `prod` |
+| `SWAGGER_ENABLED` | Keep `false` | Interactive Swagger UI and `/v3/api-docs` default to `false` in `prod` |
 | `MIDTRANS_SERVER_KEY` | For live checkout | Midtrans production Server Key |
 | `MIDTRANS_CLIENT_KEY` | For live checkout | Midtrans production Client Key |
 | `MIDTRANS_IS_PRODUCTION` | For live checkout | `true` for live Midtrans, `false` for Sandbox |
@@ -38,7 +39,7 @@ SPRING_DATASOURCE_PASSWORD=<strong-password>
 Build and run the multi-stage non-root Docker image:
 
 ```bash
-docker build -t footballtix:1.5.0 .
+docker build -t footballtix:1.6.0 .
 
 docker run -d \
   --name footballtix \
@@ -54,10 +55,10 @@ docker run -d \
   -e MIDTRANS_CLIENT_KEY="$MIDTRANS_CLIENT_KEY" \
   -e MIDTRANS_IS_PRODUCTION=true \
   -e TRUST_PROXY_HEADERS=true \
-  footballtix:1.5.0
+  footballtix:1.6.0
 ```
 
-## 4. Reverse Proxy, TLS, and Health Probes
+## 4. Reverse Proxy, TLS, Probes, and Prometheus Metrics
 
 Terminate TLS at Nginx, Caddy, or a cloud load balancer in front of port `8080`:
 
@@ -67,6 +68,8 @@ Terminate TLS at Nginx, Caddy, or a cloud load balancer in front of port `8080`:
   - General health: `GET /actuator/health`
   - Liveness probe: `GET /actuator/health/liveness`
   - Readiness probe: `GET /actuator/health/readiness`
+- Scrape Prometheus metrics at `GET /actuator/prometheus` using an `ADMIN` bearer JWT (`Authorization: Bearer <token>`). Custom counters include `footballtix_bookings_placed_total`, `footballtix_bookings_cancelled_total`, `footballtix_bookings_expired_total`, `footballtix_gate_checkins_total`, `footballtix_payments_webhooks_total`, and `footballtix_exports_csv_total` (tagged with `application="footballtix"`).
+- Keep `SWAGGER_ENABLED=false` in production so `/swagger-ui.html` and `/v3/api-docs` stay disabled on public deployments.
 - Staff CSV booking exports (`GET /api/admin/bookings/export` and `GET /api/cashier/dashboard/bookings/export`) require authenticated `ADMIN` / `CASHIER` JWTs and sanitize all cells via `CsvSanitizer` against spreadsheet formula injection.
 
 ## 5. Pre-Release Verification
@@ -77,4 +80,4 @@ Run the full local CI suite before tagging a release:
 make check
 ```
 
-This runs Maven unit, `@DataJpaTest` repository slice, and integration tests with JaCoCo coverage (`./mvnw -B test`), static JS syntax validation (`node --check`), the 25-control static security audit (`python3 scripts/security-audit.py --fail-on MEDIUM`), and the Python auditor self-test suite (`scripts/test_security_audit.py`).
+This runs Maven unit, `@DataJpaTest` repository slice, and integration tests with JaCoCo coverage (`./mvnw -B test`), static JS syntax validation (`node --check`), the 27-control static security audit (`python3 scripts/security-audit.py --fail-on MEDIUM`), and the Python auditor self-test suite (`scripts/test_security_audit.py`).
