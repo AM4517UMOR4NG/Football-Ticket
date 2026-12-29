@@ -627,7 +627,35 @@ class SecurityAuditor:
             "CTRL-ACTUATOR-SAFE",
             "CONFIG",
             actuator_ok,
-            "Actuator exposes only minimal health/info probes with show-details=never",
+            "Actuator exposes only minimal health/info/prometheus probes with show-details=never",
+        )
+
+        # Swagger UI / OpenAPI docs must default to disabled in production profile
+        swagger_prod_ok = True
+        if prod_props.exists():
+            api_docs_val = (props.get("springdoc.api-docs.enabled") or (0, ""))[1].strip().lower()
+            ui_val = (props.get("springdoc.swagger-ui.enabled") or (0, ""))[1].strip().lower()
+
+            def _defaults_false(val: str) -> bool:
+                return val == "false" or bool(re.match(r"^\$\{[a-z0-9_]+:false\}$", val))
+
+            if not (_defaults_false(api_docs_val) and _defaults_false(ui_val)):
+                swagger_prod_ok = False
+                self.add_finding(
+                    "CFG-013",
+                    "CONFIG",
+                    "HIGH",
+                    prod_props,
+                    1,
+                    "Swagger UI or OpenAPI docs enabled by default in production profile",
+                    f"springdoc.api-docs.enabled='{api_docs_val}', springdoc.swagger-ui.enabled='{ui_val}'.",
+                    "Set `springdoc.api-docs.enabled=${SWAGGER_ENABLED:false}` and `springdoc.swagger-ui.enabled=${SWAGGER_ENABLED:false}` in application-prod.properties.",
+                )
+        self.add_control(
+            "CTRL-SWAGGER-PROD-OFF",
+            "CONFIG",
+            swagger_prod_ok,
+            "Swagger UI and OpenAPI docs default to disabled in production profile",
         )
 
     # ------------------------------------------------------------------
@@ -922,6 +950,40 @@ class SecurityAuditor:
             "INTEGRITY",
             csv_ok,
             "CSV booking exports enforce RFC-4180 quoting and OWASP formula neutralization",
+        )
+
+        # Prometheus scrape endpoint must enforce ADMIN role and never be permitAll
+        sec_cfg = self.repo_root / "src/main/java/com/example/ticketbooking/config/SecurityConfig.java"
+        prom_rbac_ok = True
+        if sec_cfg.exists():
+            stext = self.read_text(sec_cfg) or ""
+            has_admin_guard = bool(
+                re.search(r'"/actuator/prometheus"[^;\n]*\.hasRole\(\s*"ADMIN"\s*\)', stext)
+            )
+            exposed_public = bool(
+                re.search(
+                    r'"/actuator/prometheus"(?:(?!\.hasRole|\.hasAnyRole|\.authenticated|\.requestMatchers).)*\.permitAll\(\)',
+                    stext,
+                    flags=re.DOTALL,
+                )
+            )
+            if not has_admin_guard or exposed_public:
+                prom_rbac_ok = False
+                self.add_finding(
+                    "AUTHZ-003",
+                    "AUTHZ",
+                    "HIGH",
+                    sec_cfg,
+                    1,
+                    "Prometheus /actuator/prometheus scrape endpoint is missing ADMIN RBAC guard",
+                    "SecurityConfig must restrict GET /actuator/prometheus to hasRole(\"ADMIN\") and never permitAll().",
+                    "Require `.requestMatchers(antMatcher(HttpMethod.GET, \"/actuator/prometheus\")).hasRole(\"ADMIN\")`.",
+                )
+        self.add_control(
+            "CTRL-PROMETHEUS-RBAC",
+            "AUTHZ",
+            prom_rbac_ok,
+            "Prometheus /actuator/prometheus scrape endpoint strictly enforces ADMIN role",
         )
 
     # ------------------------------------------------------------------
