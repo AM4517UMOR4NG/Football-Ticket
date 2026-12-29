@@ -43,11 +43,27 @@ const dateFilter = document.getElementById('date-filter');
 const searchBtn = document.getElementById('search-btn');
 const gridViewBtn = document.getElementById('grid-view');
 const listViewBtn = document.getElementById('list-view');
+const sortSelect = document.getElementById('sort-select');
+const pageSizeSelect = document.getElementById('page-size-select');
+const resultsSummary = document.getElementById('results-summary');
+const paginationControls = document.getElementById('pagination-controls');
 // Stats elements
 const totalEvents = document.getElementById('total-events');
 const upcomingEvents = document.getElementById('upcoming-events');
 const totalSeats = document.getElementById('total-seats');
 const avgPrice = document.getElementById('avg-price');
+
+const paginationState = {
+    page: 0,
+    size: pageSizeSelect ? (Number(pageSizeSelect.value) || 6) : 6,
+    sortBy: 'eventDate',
+    sortDir: 'asc',
+    totalItems: 0,
+    totalPages: 0,
+    hasNext: false,
+    hasPrevious: false
+};
+
 async function initializeEventsPage() {
     try {
         // Load leagues first
@@ -69,6 +85,8 @@ async function initializeEventsPage() {
             }
             if (Array.isArray(stored)) {
                 displayEvents(stored);
+                renderResultsSummary(stored.length);
+                hidePaginationControls();
                 hideLoading();
             } else {
                 await loadAllEvents();
@@ -83,13 +101,16 @@ async function initializeEventsPage() {
             }
             if (parsed) {
                 displayEvents(parsed);
+                renderResultsSummary(parsed.length);
+                hidePaginationControls();
                 hideLoading();
             } else {
                 if (searchInput) searchInput.value = searchParam;
-                await handleSearch();
+                await loadPagedEvents(0);
             }
         } else if (leagueParam) {
             const leagueSelectEl = document.getElementById('league-filter');
+            let resolvedLeague = leagueParam;
             if (leagueSelectEl) {
                 const matchingOption = Array.from(leagueSelectEl.options).find(
                     opt => opt.value.toLowerCase() === leagueParam.toLowerCase()
@@ -97,14 +118,10 @@ async function initializeEventsPage() {
                 );
                 if (matchingOption) {
                     leagueSelectEl.value = matchingOption.value;
+                    resolvedLeague = matchingOption.value;
                 }
             }
-            showLoading();
-            const response = await fetch(`${API_BASE_URL}/events/league/${encodeURIComponent(leagueParam)}`);
-            if (!response.ok) throw new Error(`Failed to fetch events for league: ${response.status}`);
-            const leagueEvents = await response.json();
-            displayEvents(Array.isArray(leagueEvents) ? leagueEvents : []);
-            hideLoading();
+            await loadPagedEvents(0, { league: resolvedLeague });
         } else {
             await loadAllEvents();
         }
@@ -205,20 +222,138 @@ function getStaticLeagues() {
     };
 }
 async function loadAllEvents() {
+    await loadPagedEvents(0);
+}
+
+async function loadPagedEvents(targetPage = 0, options = {}) {
+    const query = options.query !== undefined
+        ? String(options.query).trim()
+        : (searchInput ? searchInput.value.trim() : '');
+    const league = options.league !== undefined
+        ? String(options.league).trim()
+        : (leagueFilter ? leagueFilter.value.trim() : '');
+
     try {
         showLoading();
+        hidePaginationControls();
 
-        const response = await fetch(`${API_BASE_URL}/events`);
-        if (!response.ok) throw new Error('Failed to fetch events');
+        const params = new URLSearchParams();
+        params.set('page', String(Math.max(0, Number(targetPage) || 0)));
+        params.set('size', String(paginationState.size));
+        params.set('sortBy', paginationState.sortBy);
+        params.set('sortDir', paginationState.sortDir);
+        if (league) params.set('league', league);
+        if (query) params.set('query', query);
 
-        const events = await response.json();
-        displayEvents(events);
+        const response = await fetch(`${API_BASE_URL}/events/paged?${params.toString()}`);
+        if (!response.ok) throw new Error(`Failed to fetch events: ${response.status}`);
+
+        const data = await response.json();
+        const items = Array.isArray(data.items) ? data.items : [];
+
+        paginationState.page = Number(data.page) || 0;
+        paginationState.size = Number(data.size) || paginationState.size;
+        paginationState.totalItems = Number(data.totalItems) || 0;
+        paginationState.totalPages = Number(data.totalPages) || 0;
+        paginationState.hasNext = Boolean(data.hasNext);
+        paginationState.hasPrevious = Boolean(data.hasPrevious);
+        if (data.sortBy) paginationState.sortBy = data.sortBy;
+        if (data.sortDir) paginationState.sortDir = data.sortDir;
 
         hideLoading();
+        displayEvents(items);
+        renderResultsSummary();
+        renderPaginationControls();
     } catch (error) {
         console.error('Error loading events:', error);
         showError('Failed to load events. Please try again.');
-        hideLoading();
+        hidePaginationControls();
+    }
+}
+
+function renderResultsSummary(customCount = null) {
+    if (!resultsSummary) return;
+
+    if (customCount !== null) {
+        const count = Number(customCount) || 0;
+        resultsSummary.textContent = count === 1
+            ? 'Showing 1 matching fixture'
+            : `Showing ${count} matching fixtures`;
+        return;
+    }
+
+    if (paginationState.totalItems === 0) {
+        resultsSummary.textContent = 'Showing 0 matches';
+        return;
+    }
+
+    const start = paginationState.page * paginationState.size + 1;
+    const end = Math.min((paginationState.page + 1) * paginationState.size, paginationState.totalItems);
+    const totalPages = Math.max(paginationState.totalPages, 1);
+    resultsSummary.textContent = `Showing ${start}-${end} of ${paginationState.totalItems} matches (Page ${paginationState.page + 1} of ${totalPages})`;
+}
+
+function hidePaginationControls() {
+    if (!paginationControls) return;
+    paginationControls.classList.add('hidden');
+    paginationControls.replaceChildren();
+}
+
+function renderPaginationControls() {
+    if (!paginationControls) return;
+    paginationControls.replaceChildren();
+
+    if (paginationState.totalPages <= 1) {
+        paginationControls.classList.add('hidden');
+        return;
+    }
+
+    const createButton = (label, targetPage, disabled, active) => {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.textContent = label;
+        btn.disabled = disabled;
+        if (active) {
+            btn.className = 'px-3.5 py-2 rounded-lg text-sm font-semibold bg-emerald-600 text-white border border-emerald-600 shadow-sm';
+            btn.setAttribute('aria-current', 'page');
+        } else if (disabled) {
+            btn.className = 'px-3.5 py-2 rounded-lg text-sm font-medium bg-gray-100 text-gray-400 border border-gray-200 cursor-not-allowed';
+        } else {
+            btn.className = 'px-3.5 py-2 rounded-lg text-sm font-medium bg-white text-gray-700 border border-gray-200 hover:border-emerald-500 hover:text-emerald-700 transition-colors cursor-pointer';
+            btn.addEventListener('click', () => goToPage(targetPage));
+        }
+        return btn;
+    };
+
+    paginationControls.appendChild(
+        createButton('Previous', paginationState.page - 1, !paginationState.hasPrevious, false)
+    );
+
+    const maxVisible = 7;
+    let startPage = Math.max(0, paginationState.page - Math.floor(maxVisible / 2));
+    let endPage = Math.min(paginationState.totalPages - 1, startPage + maxVisible - 1);
+    startPage = Math.max(0, endPage - maxVisible + 1);
+
+    for (let p = startPage; p <= endPage; p++) {
+        paginationControls.appendChild(
+            createButton(String(p + 1), p, false, p === paginationState.page)
+        );
+    }
+
+    paginationControls.appendChild(
+        createButton('Next', paginationState.page + 1, !paginationState.hasNext, false)
+    );
+
+    paginationControls.classList.remove('hidden');
+}
+
+async function goToPage(targetPage) {
+    if (targetPage < 0 || targetPage >= paginationState.totalPages || targetPage === paginationState.page) {
+        return;
+    }
+    await loadPagedEvents(targetPage);
+    if (matchesGrid) {
+        matchesGrid.scrollIntoView({ behavior: 'smooth', block: 'start' });
     }
 }
 function displayEvents(events) {
@@ -350,6 +485,23 @@ function setupEventListeners() {
         dateFilter.addEventListener('change', handleFilter);
     }
 
+    if (sortSelect) {
+        sortSelect.addEventListener('change', () => {
+            const [field, dir] = String(sortSelect.value || 'eventDate:asc').split(':');
+            paginationState.sortBy = field || 'eventDate';
+            paginationState.sortDir = dir === 'desc' ? 'desc' : 'asc';
+            loadPagedEvents(0);
+        });
+    }
+
+    if (pageSizeSelect) {
+        pageSizeSelect.addEventListener('change', () => {
+            const parsedSize = Number(pageSizeSelect.value);
+            paginationState.size = Number.isFinite(parsedSize) && parsedSize >= 1 ? parsedSize : 6;
+            loadPagedEvents(0);
+        });
+    }
+
     // View toggle
     if (gridViewBtn) {
         gridViewBtn.addEventListener('click', () => setViewMode('grid'));
@@ -376,30 +528,31 @@ async function handleSearch() {
     const league = leagueFilter ? leagueFilter.value.trim() : '';
     const date = dateFilter ? dateFilter.value.trim() : '';
 
+    if (!date) {
+        await loadPagedEvents(0, { query, league });
+        return;
+    }
+
     try {
         showLoading();
+        hidePaginationControls();
 
-        let url = `${API_BASE_URL}/events/search?`;
-        if (query) url += `query=${encodeURIComponent(query)}&`;
-        if (league) url += `league=${encodeURIComponent(league)}&`;
-        if (date) url += `date=${encodeURIComponent(date)}&`;
+        const params = new URLSearchParams();
+        if (query) params.set('query', query);
+        if (league) params.set('league', league);
+        params.set('date', date);
 
-        // Remove trailing '&' if present
-        if (url.endsWith('&')) {
-            url = url.slice(0, -1);
-        }
-
-        const response = await fetch(url);
+        const response = await fetch(`${API_BASE_URL}/events/search?${params.toString()}`);
         if (!response.ok) throw new Error(`Failed to search events: ${response.status}`);
 
         const events = await response.json();
-        displayEvents(events);
-
+        const items = Array.isArray(events) ? events : [];
         hideLoading();
+        displayEvents(items);
+        renderResultsSummary(items.length);
     } catch (error) {
         console.error('Error searching events:', error);
         showError('Search failed. Please try again later.');
-        hideLoading();
     }
 }
 async function handleFilter() {
@@ -761,7 +914,6 @@ function showLoading() {
 }
 function hideLoading() {
     if (loadingState) loadingState.classList.add('hidden');
-    if (matchesGrid) matchesGrid.classList.remove('hidden');
 }
 function showError(message) {
     if (errorState) {

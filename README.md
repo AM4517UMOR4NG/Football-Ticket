@@ -43,9 +43,9 @@
 - **Concurrency-Safe & Idempotent Bookings**: JPA `PESSIMISTIC_WRITE` row locks (`EventRepository.findByIdForUpdate`) prevent seat overselling during concurrent purchases, while optional per-user `Idempotency-Key` headers (`X-Idempotent-Replayed: true`, `409 Conflict` on payload mismatch) prevent duplicate reservations on network retries. Per-user pending caps (`429`) and a scheduled expiration sweep (`BookingService.expireStalePendingBookings`) stop unpaid seat hoarding.
 - **Verified Midtrans Snap Checkout**: Server-to-server webhook handling (`POST /api/payments/notification`) validates constant-time SHA-512 signatures (`MessageDigest.isEqual`), checks exact `gross_amount` equality, and ignores late updates on terminal (`CANCELLED` / `COMPLETED`) bookings.
 - **HMAC-Signed QR Passes & Gate Check-In**: Google ZXing generates ISO/IEC 18004 PNG passes (`GET /api/bookings/{bookingReference}/qr`) exclusively for `CONFIRMED` or `COMPLETED` bookings with domain-derived HMAC-SHA256 signatures. At the stadium gate, `POST /api/cashier/dashboard/check-in` verifies signatures, locks the booking row (`PESSIMISTIC_WRITE`), stamps `checkedInAt` / `checkedInBy`, and blocks double-entry replays (`409 Conflict`).
-- **Sanitized CSV Reporting & Paginated Fixtures API**: Staff export booking and gate check-in ledgers (`GET /api/admin/bookings/export`, `GET /api/cashier/dashboard/bookings/export`) with RFC-4180 quoting and OWASP spreadsheet formula neutralization (`CsvSanitizer`), while `GET /api/events/paged` serves bounded, allowlist-sorted match catalog pages (`PageResponseDTO`).
+- **Sanitized CSV Reporting & Server-Side Paginated Fixtures**: Staff export booking and gate check-in ledgers (`GET /api/admin/bookings/export`, `GET /api/cashier/dashboard/bookings/export`) with RFC-4180 quoting and OWASP spreadsheet formula neutralization (`CsvSanitizer`), while `events.html` / `events.js` consume `GET /api/events/paged` with server-side sorting, configurable page sizes, and accessible pagination controls (`PageResponseDTO`).
 - **PostgreSQL 16 + Multi-Version Flyway Migrations**: Deterministic SQL migrations (`V1__init_schema.sql`, `V2__add_booking_idempotency_key.sql`) run on startup and are strictly enforced by `spring.jpa.hibernate.ddl-auto=validate` on both H2 and live PostgreSQL 16 in CI, Docker Compose, and `prod`.
-- **Production Observability & Tracing**: Spring Boot Actuator exposes minimal `/actuator/health`, `/actuator/health/liveness`, and `/actuator/health/readiness` probes (`show-details=never`) wired into Docker healthchecks, while `RequestCorrelationFilter` attaches a sanitized `X-Request-Id` to every response header, SLF4J MDC log line, and structured error body.
+- **Interactive OpenAPI Docs & Prometheus Observability**: SpringDoc OpenAPI 3 exposes Swagger UI (`/swagger-ui.html`, `/v3/api-docs`, disabled by default in `prod` via `SWAGGER_ENABLED=false`), Micrometer + `TicketingMetrics` export JVM and domain counters (`footballtix_*`) via ADMIN-guarded `GET /actuator/prometheus`, Actuator exposes minimal health/liveness/readiness probes (`show-details=never`), and `RequestCorrelationFilter` attaches a sanitized `X-Request-Id` across response headers, SLF4J MDC logs, and JSON error bodies.
 - **Stateless Auth with Active Revocation**: HS512 JWTs with `User.tokenVersion` (immediately revoking old tokens on password change), global admin `force-logout-all`, and hardened Google OAuth2 sign-in (`emailVerified` enforcement plus protection against pre-account takeover and staff auto-linking).
 - **Production-Safe Defaults**: H2 console disabled by default (`H2_CONSOLE_ENABLED=false`), dev account seeding locked out in `prod`, fail-fast `JWT_SECRET` validation in `prod`, ephemeral 512-bit `SecureRandom` dev signing keys, and strict HTTP security headers (`CSP`, `HSTS`, `Permissions-Policy`, `X-Frame-Options`).
 - **Lean DRY Frontend**: 21 responsive HTML5 pages sharing a unified layout shell (`layout.js` / `window.FT`), compact vanilla ES6+ modules, XSS-safe DOM rendering, and automated JS syntax checks in CI.
@@ -60,9 +60,9 @@
 
 | Role | Capabilities | Pages |
 | --- | --- | --- |
-| **`USER`** | Search and page through fixtures across 6 seeded leagues, manage wishlist, reserve (with `Idempotency-Key` retry protection) and cancel tickets, pay via Midtrans Snap, download HMAC-signed QR passes, manage profile and password | `index.html`, `events.html`, `bookings.html`, `profile.html` |
+| **`USER`** | Search, sort, and page through fixtures across 6 seeded leagues, manage wishlist, reserve (with `Idempotency-Key` retry protection) and cancel tickets, pay via Midtrans Snap, download HMAC-signed QR passes, manage profile and password | `index.html`, `events.html`, `bookings.html`, `profile.html` |
 | **`CASHIER`** | Look up reservations by booking reference, filter by status, confirm counter payments, verify HMAC-signed matchday QR passes at the gate with anti-double-entry locking, and export sanitized CSV ledgers | `cashier-dashboard.html` |
-| **`ADMIN`** | Match and league CRUD, revenue and booking stats, user management, sanitized CSV booking exports, live security audit logs, maintenance mode (`503`), and global JWT revocation | `admin-dashboard.html`, `admin-profile.html` |
+| **`ADMIN`** | Match and league CRUD, revenue and booking stats, user management, sanitized CSV booking exports, authenticated Prometheus metrics scraping (`/actuator/prometheus`), live security audit logs, maintenance mode (`503`), and global JWT revocation | `admin-dashboard.html`, `admin-profile.html` |
 
 ---
 
@@ -73,8 +73,8 @@
 ```mermaid
 flowchart LR
     UI["Web UI (HTML5 / Tailwind / ES6+)"] --> SEC["RequestCorrelationFilter (X-Request-Id) + Spring Security + RateLimitFilter"]
-    SEC --> CTRL["REST Controllers + Actuator Probes (/actuator/health)"]
-    CTRL --> SVC["Services (Booking + Idempotency, CSV Export, Midtrans, ZXing QR, User, Event, Wishlist)"]
+    SEC --> CTRL["REST Controllers + Swagger UI + Actuator (/health, ADMIN /prometheus)"]
+    CTRL --> SVC["Services (Booking + Idempotency, CSV Export, TicketingMetrics, Midtrans, ZXing QR, User, Event, Wishlist)"]
     SVC --> DB[("PostgreSQL 16 / H2 + Flyway V1/V2 (PESSIMISTIC_WRITE Locks)")]
     SVC --> MID["Midtrans Snap API & Signed Webhooks"]
     SVC --> OAUTH["Google OAuth2 Token Verifier"]
@@ -118,7 +118,7 @@ sequenceDiagram
     API-->>Gate: 200 OK (entry receipt)
 ```
 
-For rationale behind concurrency locking, token revocation, webhook handling, idempotent migrations, and CSV export formula protection, see the [Architecture Decision Records](docs/adr/README.md).
+For rationale behind concurrency locking, token revocation, webhook handling, idempotent migrations, CSV export protection, and observability controls, see the [Architecture Decision Records](docs/adr/README.md).
 
 ---
 
@@ -126,11 +126,11 @@ For rationale behind concurrency locking, token revocation, webhook handling, id
 
 | Layer | Technologies |
 | --- | --- |
-| **Backend** | Java 17, Spring Boot 3.4.5, Spring Web, Spring Data JPA, Spring Security, Spring Boot Actuator, Bean Validation |
+| **Backend** | Java 17, Spring Boot 3.4.5, Spring Web, Spring Data JPA, Spring Security, Spring Boot Actuator, SpringDoc OpenAPI 2.8.6, Bean Validation |
 | **Authentication** | JJWT 0.13.0 (HS512), Google API Client 2.9.4 (`emailVerified` check), BCrypt |
-| **Payments & QR** | Midtrans Java Library 3.2.2 (Snap), Google ZXing Core & JavaSE 3.5.3 |
+| **Payments & QR** | Midtrans Java Library 3.2.2 (Snap), Google ZXing Core & JavaSE 3.6.0 |
 | **Database & Migrations** | PostgreSQL 16 (`postgres`/`prod` profiles & CI), H2 (`mem:testdb` for local/CI), Flyway (`V1`, `V2`), Hibernate `ddl-auto=validate` |
-| **Observability & Quality** | Actuator Liveness/Readiness Probes, `X-Request-Id` SLF4J MDC Tracing, JaCoCo 0.8.16 Coverage, 61 Java Test Suites, 25-Control SAST Auditor + Self-Tests |
+| **Observability & Quality** | Micrometer Prometheus (`TicketingMetrics`), Actuator Probes, `X-Request-Id` SLF4J MDC Tracing, JaCoCo 0.8.16 Coverage, 63 Java Test Suites, 27-Control SAST Auditor + Self-Tests |
 | **Frontend** | Static HTML5 (21 pages), Tailwind CSS, Barlow & Barlow Condensed, Shared `layout.js` Shell & Vanilla ES6+ |
 | **DevOps & CI** | Multi-stage non-root Docker (Eclipse Temurin 17 Alpine), Docker Compose (App + PostgreSQL 16), Makefile, Dependabot, 5-Job GitHub Actions CI |
 
@@ -191,6 +191,7 @@ See [`.env.example`](.env.example) for the complete template and [`docs/DEPLOYME
 | `JWT_EXPIRATION` | Token lifetime in milliseconds | `86400000` (24h) |
 | `H2_CONSOLE_ENABLED` | Enable `/h2-console` (always `false` in `prod` & `Dockerfile`) | `false` |
 | `APP_SEED_DEFAULT_USERS` | Seed local dev `ADMIN`/`CASHIER` (always `false` in `prod`) | `true` (local) / `false` (`Dockerfile`) |
+| `SWAGGER_ENABLED` | Enable interactive `/swagger-ui.html` and `/v3/api-docs` (defaults to `false` in `prod`) | `true` (local) / `false` (`prod`) |
 | `CORS_ALLOWED_ORIGINS` | Comma-separated allowed browser origins (no `*` in `prod`) | `localhost:3000,8080`, `127.0.0.1:5500` |
 | `GOOGLE_CLIENT_ID` | Optional Google OAuth2 Client ID | Empty |
 | `MIDTRANS_SERVER_KEY` | Midtrans Snap Server Key | Empty |
@@ -205,7 +206,7 @@ See [`.env.example`](.env.example) for the complete template and [`docs/DEPLOYME
 
 ## API Reference
 
-The full OpenAPI 3.0.3 schema is available in [`docs/openapi.yaml`](docs/openapi.yaml).
+The full OpenAPI 3.0.3 schema is available in [`docs/openapi.yaml`](docs/openapi.yaml). When running locally (`SWAGGER_ENABLED=true`), interactive Swagger UI is served at [`http://localhost:8080/swagger-ui.html`](http://localhost:8080/swagger-ui.html) with live OpenAPI JSON at `/v3/api-docs` (disabled by default in `prod`).
 
 <details>
 <summary><strong>Expand Endpoint Summary</strong></summary>
@@ -228,6 +229,8 @@ The full OpenAPI 3.0.3 schema is available in [`docs/openapi.yaml`](docs/openapi
 | **Cashier** | `GET /api/cashier/dashboard/bookings`, `GET /api/cashier/dashboard/bookings/{bookingReference}`, `GET /api/cashier/dashboard/bookings/status/{status}`, `GET /api/cashier/dashboard/bookings/export`, `POST /api/cashier/dashboard/check-in` | `CASHIER`, `ADMIN` |
 | **Admin** | `GET/PUT /api/admin/profile`, `GET /api/admin/stats`, `GET /api/admin/users`, `GET /api/admin/users/search`, `DELETE /api/admin/users/{id}`, `GET /api/admin/bookings`, `GET /api/admin/bookings/export`, `GET /api/admin/audit-logs`, `POST /api/admin/system/maintenance`, `POST /api/admin/security/force-logout-all` | `ADMIN` |
 | **Ops** | `GET /actuator/health`, `GET /actuator/health/liveness`, `GET /actuator/health/readiness`, `GET /actuator/info` | Public (read-only probes, `show-details=never`) |
+| **Ops** | `GET /actuator/prometheus` | `ADMIN` (Prometheus JVM + `footballtix_*` domain counters) |
+| **Docs** | `GET /swagger-ui.html`, `GET /v3/api-docs` | Dev only (`SWAGGER_ENABLED=false` in `prod`) |
 
 </details>
 
@@ -235,7 +238,7 @@ The full OpenAPI 3.0.3 schema is available in [`docs/openapi.yaml`](docs/openapi
 
 ## Security and Testing
 
-Every push and pull request runs all five jobs in [GitHub Actions CI](.github/workflows/ci.yml): JDK 17 tests + JaCoCo coverage summary on H2, full integration and `@DataJpaTest` repository slice tests against live **PostgreSQL 16** (`postgres:16-alpine`), multi-stage **Docker Image Build**, frontend JS syntax validation, and the 25-control SAST security audit plus Python auditor self-tests:
+Every push and pull request runs all five jobs in [GitHub Actions CI](.github/workflows/ci.yml): JDK 17 tests + JaCoCo coverage summary on H2, full integration and `@DataJpaTest` repository slice tests against live **PostgreSQL 16** (`postgres:16-alpine`), multi-stage **Docker Image Build**, frontend JS syntax validation, and the 27-control SAST security audit plus Python auditor self-tests:
 
 ```bash
 # Run the full local verification suite (tests + JaCoCo + JS syntax + SAST audit + self-tests)
@@ -251,13 +254,13 @@ for f in src/main/resources/static/js/*.js; do node --check "$f"; done
 
 | Test Suite | Coverage Focus |
 | --- | --- |
-| [`TicketBookingApplicationTests`](src/test/java/com/example/ticketbooking/TicketBookingApplicationTests.java) | Context boot, Flyway `V1` + `V2` migrations & Hibernate `validate`, Actuator health/liveness/readiness probes, `X-Request-Id` propagation & injection sanitization, default seeding, login & JWT verification |
+| [`TicketBookingApplicationTests`](src/test/java/com/example/ticketbooking/TicketBookingApplicationTests.java) | Context boot, Flyway `V1` + `V2` migrations & Hibernate `validate`, Actuator health/liveness/readiness probes, OpenAPI `/v3/api-docs` & ADMIN-guarded `/actuator/prometheus` domain metrics, `X-Request-Id` propagation & injection sanitization, default seeding, login & JWT verification |
 | [`SecurityHardeningTests`](src/test/java/com/example/ticketbooking/SecurityHardeningTests.java) | Role escalation blocking, webhook SHA-512 & amount integrity, JWT revocation (`change-password` & `force-logout-all`), maintenance mode, booking anti-hoarding cap & expiration, security headers |
 | [`ProductionHardeningTests`](src/test/java/com/example/ticketbooking/controller/ProductionHardeningTests.java) | Google OAuth2 pre-account takeover & staff auto-link prevention, `prod` JWT fail-fast validation, `prod` default seeding lockout |
 | [`FunctionalIntegrityTests`](src/test/java/com/example/ticketbooking/FunctionalIntegrityTests.java) | Concurrent seat locking, `Idempotency-Key` replay/conflict/concurrency retries, sanitized CSV export & `/api/events/paged`, cancellation seat restoration, HMAC-signed QR verification, gate check-in anti-double-entry & concurrency |
 | **JPA Repository Slice Suites (5 classes)** | `@DataJpaTest` (`Replace.NONE`) tests across `UserRepository`, `LeagueRepository`, `EventRepository`, `BookingRepository` (`PESSIMISTIC_WRITE` + `uk_bookings_user_idempotency`), and `WishlistRepository` executed on both H2 and live PostgreSQL 16 |
-| **Controller, Service, Security, Entity & DTO Unit Suites (52 classes)** | Fast isolated JUnit 5 + Mockito suites covering all 18 controllers, `BookingService`, `BookingExportService`, `UserService`, `EventServiceImpl`, `LeagueServiceImpl`, `WishlistService`, `QrCodeService`, `MidtransService`, `JwtTokenProvider`, `JwtAuthenticationFilter`, `RateLimitFilter`, `RequestCorrelationFilter`, `SecurityAuditService`, `PasswordValidationService`, `CsvSanitizer`, `GlobalExceptionHandler`, config classes, JPA entities, and Jakarta Bean Validation |
-| **SAST Self-Test Suite (`scripts/test_security_audit.py`)** | Python `unittest` regression tests verifying all 25 static controls pass cleanly on the repo and catch missing CSV formula neutralization or committed `.env` files |
+| **Controller, Service, Security, Metrics, Entity & DTO Unit Suites (54 classes)** | Fast isolated JUnit 5 + Mockito suites covering all 18 controllers, `BookingService`, `BookingExportService`, `TicketingMetrics`, `OpenApiConfig`, `UserService`, `EventServiceImpl`, `LeagueServiceImpl`, `WishlistService`, `QrCodeService`, `MidtransService`, `JwtTokenProvider`, `JwtAuthenticationFilter`, `RateLimitFilter`, `RequestCorrelationFilter`, `SecurityAuditService`, `PasswordValidationService`, `CsvSanitizer`, `GlobalExceptionHandler`, config classes, JPA entities, and Jakarta Bean Validation |
+| **SAST Self-Test Suite (`scripts/test_security_audit.py`)** | Python `unittest` regression tests (5 tests) verifying all 27 static controls pass cleanly on the repo and catch missing CSV formula neutralization, committed `.env` files, public `/actuator/prometheus`, or prod-enabled Swagger UI |
 
 Vulnerability reporting guidelines are documented in [`SECURITY.md`](SECURITY.md).
 
@@ -265,8 +268,8 @@ Vulnerability reporting guidelines are documented in [`SECURITY.md`](SECURITY.md
 
 ## Documentation
 
-- [`docs/DEPLOYMENT.md`](docs/DEPLOYMENT.md): Production deployment checklist, environment variables, PostgreSQL setup, and TLS reverse proxy guide.
-- [`docs/adr/`](docs/adr/README.md): Architecture Decision Records (001-005) covering row locking, JWT revocation & QR signing, webhook integrity, idempotent bookings + Flyway migrations, and CSV formula protection + catalog pagination.
+- [`docs/DEPLOYMENT.md`](docs/DEPLOYMENT.md): Production deployment checklist, environment variables, PostgreSQL setup, Prometheus scraping, and TLS reverse proxy guide.
+- [`docs/adr/`](docs/adr/README.md): Architecture Decision Records (001-006) covering row locking, JWT revocation & QR signing, webhook integrity, idempotent bookings + Flyway migrations, CSV formula protection + catalog pagination, and Swagger UI + Prometheus observability.
 - [`docs/openapi.yaml`](docs/openapi.yaml): OpenAPI 3.0.3 REST contract.
 - [`CHANGELOG.md`](CHANGELOG.md): Release history.
 
@@ -283,21 +286,22 @@ Football-Ticket
 │   ├── dependabot.yml         # Automated Maven, GitHub Actions, and Docker updates
 │   └── PULL_REQUEST_TEMPLATE.md
 ├── docs/
-│   ├── adr/                   # Architecture Decision Records (001-005)
+│   ├── adr/                   # Architecture Decision Records (001-006)
 │   ├── assets/                # Banner and UI showcase graphics
 │   ├── DEPLOYMENT.md          # Production deployment checklist
 │   └── openapi.yaml           # OpenAPI 3.0.3 specification
 ├── scripts/
-│   ├── security-audit.py      # Zero-dependency 25-control SAST & hardening auditor
+│   ├── security-audit.py      # Zero-dependency 27-control SAST & hardening auditor
 │   └── test_security_audit.py # Python unittest self-test suite for the SAST auditor
 ├── src/
 │   ├── main/
 │   │   ├── java/com/example/ticketbooking/
-│   │   │   ├── config/        # SecurityConfig, CorsConfig, DataInitializer, StaticResourceConfig
+│   │   │   ├── config/        # SecurityConfig, OpenApiConfig, CorsConfig, DataInitializer, StaticResourceConfig
 │   │   │   ├── controller/    # 18 REST & view controllers for auth, catalog, bookings, payments, admin, cashier
 │   │   │   ├── dto/           # Request, response, and PageResponseDTO contracts
 │   │   │   ├── entity/        # User, Event, League, Booking, Wishlist JPA entities
 │   │   │   ├── exception/     # GlobalExceptionHandler, ResourceNotFoundException, IdempotencyConflictException
+│   │   │   ├── metrics/       # TicketingMetrics domain Micrometer/Prometheus counters
 │   │   │   ├── repository/    # Spring Data JPA repositories (PESSIMISTIC_WRITE locks)
 │   │   │   ├── security/      # RequestCorrelationFilter, JwtTokenProvider, JwtAuthenticationFilter, RateLimitFilter, SecurityAuditService
 │   │   │   ├── service/       # Booking, BookingExport, Event, League, Midtrans, ZXing QR, User, Wishlist services
@@ -308,7 +312,7 @@ Football-Ticket
 │   │       ├── application-postgres.properties
 │   │       ├── application-prod.properties
 │   │       └── static/        # 21 HTML pages sharing layout.js shell, modular CSS & ES6+ JS
-│   └── test/java/com/example/ticketbooking/  # 61 unit, @DataJpaTest repository slice, and integration test suites
+│   └── test/java/com/example/ticketbooking/  # 63 unit, @DataJpaTest repository slice, and integration test suites
 ├── Dockerfile                 # Multi-stage non-root Eclipse Temurin 17 container (/actuator/health)
 ├── docker-compose.yml         # App + PostgreSQL 16 stack with Actuator & pg_isready healthchecks
 ├── Makefile                   # Dev, unit test, Postgres, coverage, SAST audit, and Docker shortcuts

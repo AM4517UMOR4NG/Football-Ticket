@@ -115,13 +115,38 @@
     </div>
     <!-- Matches Section -->
     <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-12">
-        <div class="flex justify-between items-center mb-8">
-            <h2 class="text-3xl font-bold text-gray-900">All Matches</h2>
-            <div class="flex space-x-2">
-                <button id="grid-view"
-                    class="px-4 py-2 bg-blue-700 text-white rounded-lg text-sm font-medium">Grid</button>
-                <button id="list-view"
-                    class="px-4 py-2 bg-gray-200 text-gray-700 rounded-lg text-sm font-medium">List</button>
+        <div class="flex flex-col md:flex-row md:items-center md:justify-between gap-4 mb-8">
+            <div>
+                <h2 class="text-3xl font-bold text-gray-900">All Matches</h2>
+                <p id="results-summary" class="text-sm text-gray-500 mt-1">Loading fixtures...</p>
+            </div>
+            <div class="flex flex-wrap items-center gap-3">
+                <div class="flex items-center gap-2">
+                    <label for="sort-select" class="text-xs font-semibold uppercase tracking-wider text-gray-500">Sort</label>
+                    <select id="sort-select" aria-label="Sort matches"
+                        class="px-3 py-2 bg-white border border-gray-200 rounded-lg text-sm font-medium text-gray-700 focus:outline-none focus:ring-2 focus:ring-emerald-500 cursor-pointer">
+                        <option value="eventDate:asc" selected>Soonest Match</option>
+                        <option value="price:asc">Price: Low to High</option>
+                        <option value="price:desc">Price: High to Low</option>
+                        <option value="availableSeats:desc">Most Seats Available</option>
+                        <option value="title:asc">Match Title (A-Z)</option>
+                    </select>
+                </div>
+                <div class="flex items-center gap-2">
+                    <label for="page-size-select" class="text-xs font-semibold uppercase tracking-wider text-gray-500">Show</label>
+                    <select id="page-size-select" aria-label="Matches per page"
+                        class="px-3 py-2 bg-white border border-gray-200 rounded-lg text-sm font-medium text-gray-700 focus:outline-none focus:ring-2 focus:ring-emerald-500 cursor-pointer">
+                        <option value="6" selected>6 / page</option>
+                        <option value="9">9 / page</option>
+                        <option value="12">12 / page</option>
+                    </select>
+                </div>
+                <div class="flex space-x-2">
+                    <button id="grid-view"
+                        class="px-4 py-2 bg-blue-700 text-white rounded-lg text-sm font-medium">Grid</button>
+                    <button id="list-view"
+                        class="px-4 py-2 bg-gray-200 text-gray-700 rounded-lg text-sm font-medium">List</button>
+                </div>
             </div>
         </div>
         <!-- Loading State -->
@@ -143,6 +168,10 @@
             <div class="text-gray-500 text-xl mb-4">No matches found</div>
             <p class="text-gray-400">Try adjusting your search criteria</p>
         </div>
+        <!-- Pagination Controls -->
+        <nav id="pagination-controls" aria-label="Matches pagination"
+            class="mt-10 flex flex-wrap items-center justify-center gap-2 hidden">
+        </nav>
     </div>
     <!-- Footer -->
     <footer></footer>
