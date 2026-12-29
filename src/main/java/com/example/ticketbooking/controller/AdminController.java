@@ -146,6 +146,7 @@ public class AdminController {
             //User statistics
             stats.put("totalUsers", userRepository.count());
             stats.put("activeUsers", userRepository.countByRole("USER"));
+            stats.put("cashierUsers", userRepository.countByRole("CASHIER"));
             stats.put("adminUsers", userRepository.countByRole("ADMIN"));
 
             //Event statistics
@@ -160,7 +161,7 @@ public class AdminController {
             stats.put("completedBookings", bookingRepository.countByStatus(Booking.BookingStatus.COMPLETED));
             stats.put("cancelledBookings", bookingRepository.countByStatus(Booking.BookingStatus.CANCELLED));
 
-            //Revenue calculation (simplified)
+            //Revenue calculation (CONFIRMED + COMPLETED only)
             Double totalRevenue = bookingRepository.findAll().stream()
                     .filter(booking -> booking.getStatus() == Booking.BookingStatus.CONFIRMED ||
                             booking.getStatus() == Booking.BookingStatus.COMPLETED)
@@ -169,8 +170,10 @@ public class AdminController {
                     .sum();
             stats.put("totalRevenue", totalRevenue);
 
-            //System status
-            stats.put("systemStatus", "Online");
+            //Live system status synced with SecurityAuditService maintenance flag
+            boolean maintenance = securityAuditService.isMaintenanceMode();
+            stats.put("maintenanceMode", maintenance);
+            stats.put("systemStatus", maintenance ? "Maintenance" : "Online");
             stats.put("lastUpdated", LocalDateTime.now());
 
             return ResponseEntity.ok(stats);
@@ -203,7 +206,7 @@ public class AdminController {
                         dto.put("fullName", user.getFullName());
                         dto.put("role", user.getRole());
                         dto.put("createdAt", user.getCreatedAt());
-                        dto.put("isActive", true); // You might want to add an active field to User entity
+                        dto.put("isActive", true);
                         return dto;
                     })
                     .toList();
@@ -238,6 +241,7 @@ public class AdminController {
         return ResponseEntity.ok(Map.of(
                 "message", "Maintenance mode " + (enabled ? "enabled" : "disabled"),
                 "maintenanceMode", enabled,
+                "systemStatus", enabled ? "Maintenance" : "Online",
                 "timestamp", LocalDateTime.now()));
     }
 
@@ -260,8 +264,30 @@ public class AdminController {
         }
     }
 
-    //Helper method to create AdminProfileDTO
+    //Helper method to create AdminProfileDTO backed by live system and audit metrics
     private AdminProfileDTO createAdminProfileDTO(User admin) {
+        List<Map<String, Object>> recentLogs = securityAuditService.getRecentAuditLogs();
+        if (recentLogs == null) {
+            recentLogs = List.of();
+        }
+        long adminLogins = recentLogs.stream()
+                .filter(log -> admin.getUsername().equals(log.get("user"))
+                        && "Login successful".equals(log.get("message")))
+                .count();
+        LocalDateTime lastLogin = recentLogs.stream()
+                .filter(log -> admin.getUsername().equals(log.get("user"))
+                        && "Login successful".equals(log.get("message"))
+                        && log.get("timestamp") instanceof LocalDateTime)
+                .map(log -> (LocalDateTime) log.get("timestamp"))
+                .findFirst()
+                .orElse(admin.getUpdatedAt());
+        Map<String, Object> latestAdminAction = recentLogs.stream()
+                .filter(log -> admin.getUsername().equals(log.get("user")))
+                .findFirst()
+                .orElse(null);
+
+        boolean maintenance = securityAuditService.isMaintenanceMode();
+
         AdminProfileDTO dto = new AdminProfileDTO();
         dto.setId(admin.getId());
         dto.setUsername(admin.getUsername());
@@ -270,21 +296,21 @@ public class AdminController {
         dto.setPhone(admin.getPhone());
         dto.setAddress(admin.getAddress());
         dto.setRole(admin.getRole());
-        dto.setDepartment("IT Management");
-        dto.setAdminLevel("Super Admin");
+        dto.setDepartment("Platform Operations");
+        dto.setAdminLevel("Administrator");
         dto.setPermissions("Full Access");
-        dto.setLastLogin(LocalDateTime.now().minusHours(2));
+        dto.setLastLogin(lastLogin);
         dto.setCreatedAt(admin.getCreatedAt());
         dto.setUpdatedAt(admin.getUpdatedAt());
         dto.setActive(true);
         dto.setProfileImage(null);
-        dto.setEmergencyContact("Emergency Contact");
-        dto.setEmergencyPhone("+1 (555) 123-4567");
-        dto.setWorkSchedule("Monday-Friday, 9AM-5PM");
-        dto.setOfficeLocation("Main Office, Floor 3");
-        dto.setEmployeeId("ADM001");
+        dto.setEmergencyContact("-");
+        dto.setEmergencyPhone("-");
+        dto.setWorkSchedule("Standard Operations");
+        dto.setOfficeLocation(admin.getAddress() != null && !admin.getAddress().isBlank() ? admin.getAddress() : "-");
+        dto.setEmployeeId("ADM-" + String.format("%03d", admin.getId() != null ? admin.getId() : 0L));
         dto.setSupervisor("System Owner");
-        dto.setNotes("Primary system administrator");
+        dto.setNotes("System administrator account");
 
         //System statistics
         dto.setTotalUsers(userRepository.count());
@@ -295,19 +321,23 @@ public class AdminController {
                 .filter(booking -> booking.getTotalAmount() != null)
                 .mapToDouble(booking -> booking.getTotalAmount().doubleValue())
                 .sum());
-        dto.setSystemStatus("Online");
+        dto.setSystemStatus(maintenance ? "Maintenance" : "Online");
         dto.setTotalBookings(bookingRepository.count());
         dto.setPendingBookings(bookingRepository.countByStatus(Booking.BookingStatus.PENDING));
         dto.setCompletedBookings(bookingRepository.countByStatus(Booking.BookingStatus.COMPLETED));
         dto.setCancelledBookings(bookingRepository.countByStatus(Booking.BookingStatus.CANCELLED));
 
-        // Admin activity 
-        dto.setActionsPerformed(150L);
+        // Live admin activity derived from SecurityAuditService
+        dto.setActionsPerformed((long) recentLogs.size());
         dto.setUsersManaged(userRepository.count());
         dto.setEventsManaged(eventRepository.count());
-        dto.setSystemLogins(25L);
-        dto.setLastAction(LocalDateTime.now().minusMinutes(30));
-        dto.setLastActionType("Profile Update");
+        dto.setSystemLogins(adminLogins);
+        dto.setLastAction(latestAdminAction != null && latestAdminAction.get("timestamp") instanceof LocalDateTime
+                ? (LocalDateTime) latestAdminAction.get("timestamp")
+                : admin.getUpdatedAt());
+        dto.setLastActionType(latestAdminAction != null && latestAdminAction.get("message") != null
+                ? String.valueOf(latestAdminAction.get("message"))
+                : "No recent actions");
         return dto;
     }
 }

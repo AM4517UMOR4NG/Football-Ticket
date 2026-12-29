@@ -104,7 +104,8 @@ public class BookingService {
             }
         }
 
-        if (maxPendingPerUser > 0) {
+        boolean isStaff = "CASHIER".equalsIgnoreCase(user.getRole()) || "ADMIN".equalsIgnoreCase(user.getRole());
+        if (maxPendingPerUser > 0 && !isStaff) {
             long currentPending = bookingRepository.countByUser_IdAndStatus(userId, Booking.BookingStatus.PENDING);
             if (currentPending >= maxPendingPerUser) {
                 throw new IllegalStateException(
@@ -247,10 +248,21 @@ public class BookingService {
 
     @Transactional
     public BookingResponseDTO cancelBooking(Long bookingId, Long actingUserId, boolean isAdmin) {
+        return cancelBooking(bookingId, actingUserId, isAdmin, false);
+    }
+
+    @Transactional
+    public BookingResponseDTO cancelBooking(Long bookingId, Long actingUserId, boolean isAdmin, boolean isCashier) {
         Booking booking = bookingRepository.findByIdForUpdate(bookingId)
                 .orElseThrow(() -> new IllegalArgumentException("Booking not found"));
-        if (!isAdmin && !booking.getUser().getId().equals(actingUserId)) {
-            throw new AccessDeniedException("You are not allowed to cancel this booking");
+        boolean isOwner = booking.getUser() != null && booking.getUser().getId().equals(actingUserId);
+        if (!isAdmin && !isOwner) {
+            if (!isCashier) {
+                throw new AccessDeniedException("You are not allowed to cancel this booking");
+            }
+            if (booking.getStatus() != Booking.BookingStatus.PENDING) {
+                throw new AccessDeniedException("Cashiers can only cancel unpaid PENDING bookings");
+            }
         }
         if (booking.getStatus() == Booking.BookingStatus.CANCELLED) {
             throw new IllegalArgumentException("Booking already cancelled");
@@ -258,7 +270,7 @@ public class BookingService {
         if (booking.getStatus() == Booking.BookingStatus.COMPLETED) {
             throw new IllegalArgumentException("Cannot cancel a completed booking");
         }
-        if (!isAdmin && booking.getEvent() != null && booking.getEvent().getEventDate() != null
+        if (!isAdmin && !isCashier && booking.getEvent() != null && booking.getEvent().getEventDate() != null
                 && booking.getEvent().getEventDate().isBefore(LocalDateTime.now())) {
             throw new IllegalArgumentException("Cannot cancel a booking for an event that has already started");
         }
@@ -272,6 +284,12 @@ public class BookingService {
             eventRepository.save(event);
         }
         bookingRepository.save(booking);
+        if (isCashier && !isOwner && securityAuditService != null) {
+            securityAuditService.logAdminSecurityAction(
+                    "CASHIER_CANCELLED_PENDING_BOOKING",
+                    "cashier#" + actingUserId,
+                    "Cancelled unpaid booking ref=" + booking.getBookingReference());
+        }
         if (ticketingMetrics != null) {
             ticketingMetrics.recordBookingCancelled();
         }
@@ -290,6 +308,15 @@ public class BookingService {
         }
         if (booking.getStatus() == Booking.BookingStatus.CANCELLED) {
             throw new IllegalArgumentException("Cannot confirm a cancelled booking");
+        }
+        Event event = booking.getEvent();
+        if (event != null) {
+            if (event.getStatus() != null && event.getStatus() != Event.EventStatus.ACTIVE) {
+                throw new IllegalArgumentException("Cannot confirm booking for an inactive or cancelled event");
+            }
+            if (event.getEventDate() != null && event.getEventDate().isBefore(LocalDateTime.now())) {
+                throw new IllegalArgumentException("Cannot confirm booking for a past event");
+            }
         }
         booking.setStatus(Booking.BookingStatus.CONFIRMED);
         booking.setPaymentDate(java.time.LocalDateTime.now());
@@ -331,6 +358,9 @@ public class BookingService {
                 .orElseThrow(() -> new com.example.ticketbooking.exception.ResourceNotFoundException(
                         "Booking not found: " + resolvedRef));
 
+        if (booking.getEvent() != null && booking.getEvent().getStatus() == Event.EventStatus.CANCELLED) {
+            throw new IllegalStateException("Cannot check in ticket for a CANCELLED event");
+        }
         if (booking.getStatus() == Booking.BookingStatus.COMPLETED) {
             String when = booking.getCheckedInAt() != null ? " at " + booking.getCheckedInAt() : "";
             throw new IllegalStateException("Ticket already checked in" + when);

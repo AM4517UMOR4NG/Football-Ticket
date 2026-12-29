@@ -104,6 +104,21 @@ class AdminDashboardControllerTest {
         assertEquals(98, event.getAvailableSeats());
         verify(wishlistRepository).deleteByUser_Id(2L);
         verify(userRepository).delete(fan);
+
+        User payingFan = new User();
+        payingFan.setId(3L);
+        payingFan.setRole("USER");
+        Booking confirmed = new Booking();
+        confirmed.setStatus(Booking.BookingStatus.CONFIRMED);
+        confirmed.setEvent(event);
+        confirmed.setNumberOfTickets(2);
+
+        when(userRepository.findById(3L)).thenReturn(Optional.of(payingFan));
+        when(bookingRepository.findByUser_Id(3L)).thenReturn(List.of(confirmed));
+
+        ResponseEntity<?> conflictRes = controller.deleteUser(3L);
+        assertEquals(409, conflictRes.getStatusCode().value());
+        verify(userRepository, never()).delete(payingFan);
     }
 
     @Test

@@ -101,22 +101,25 @@ function renderMetrics(bookings) {
     let salesToday = 0;
     let totalRevenue = 0;
     let ticketsSold = 0;
-    let validTransactions = 0;
+    let paidTransactions = 0;
+    let pendingTransactions = 0;
     let activeMatches = new Set();
 
     (bookings || []).forEach(b => {
         const status = (b.status || '').toUpperCase();
-        const isCancelled = status === 'CANCELLED';
+        const isPaid = status === 'CONFIRMED' || status === 'COMPLETED';
         const amount = Number(b.totalAmount || 0);
         const date = b.bookingDate ? new Date(b.bookingDate) : null;
 
-        if (!isCancelled) {
-            validTransactions++;
+        if (isPaid) {
+            paidTransactions++;
             totalRevenue += amount;
             if (date && !isNaN(date.getTime()) && isSameDay(today, date)) {
                 salesToday += amount;
             }
             ticketsSold += Number(b.numberOfTickets || 0);
+        } else if (status === 'PENDING') {
+            pendingTransactions++;
         }
 
         if (status === 'CONFIRMED' || status === 'PENDING') {
@@ -124,13 +127,15 @@ function renderMetrics(bookings) {
         }
     });
 
-    const avgAmount = validTransactions > 0 ? totalRevenue / validTransactions : 0;
+    const avgAmount = paidTransactions > 0 ? totalRevenue / paidTransactions : 0;
 
     setText('sales-today', formatCurrency(salesToday));
-    setText('sales-compare', `${validTransactions} transaksi aktif/selesai`);
+    setText('sales-compare', pendingTransactions > 0
+        ? `${paidTransactions} dibayar · ${pendingTransactions} pending`
+        : `${paidTransactions} transaksi dibayar`);
     setText('tickets-sold', ticketsSold.toString());
-    setText('tickets-left', '');
-    setText('transactions-count', validTransactions.toString());
+    setText('tickets-left', pendingTransactions > 0 ? `${pendingTransactions} menunggu bayar` : 'Terverifikasi');
+    setText('transactions-count', paidTransactions.toString());
     setText('avg-amount', `Rata-rata ${formatCurrency(avgAmount)}`);
     setText('active-matches', activeMatches.size.toString());
     setText('upcoming-matches', `${activeMatches.size} aktif`);
@@ -197,10 +202,11 @@ function renderSalesList(bookings) {
                 <div class="text-right ml-4">
                     <div class="bg-green-50 rounded-lg p-3 border border-green-200">
                         <p class="text-green-700 font-bold text-xl">${formatCurrency(b.totalAmount || 0)}</p>
-                        <p class="text-green-600 text-sm">Total Pembayaran</p>
+                        <p class="text-green-600 text-sm">${isPending ? 'Tagihan Pending' : 'Total Pembayaran'}</p>
                     </div>
-                    <div class="mt-2 flex items-center justify-end gap-3">
+                    <div class="mt-2 flex items-center justify-end gap-2">
                         ${isPending && b.id ? `<button onclick="confirmBooking(${Number(b.id)})" class="px-3 py-1 bg-emerald-600 text-white hover:bg-emerald-700 rounded-md text-xs font-semibold">Konfirmasi</button>` : ''}
+                        ${isPending && b.id ? `<button onclick="cancelPendingBooking(${Number(b.id)}, '${safeRef}')" class="px-3 py-1 bg-red-50 text-red-700 border border-red-200 hover:bg-red-100 rounded-md text-xs font-semibold">Batalkan</button>` : ''}
                         ${isConfirmed && safeRef ? `<button onclick="performGateCheckIn('${safeRef}')" class="px-3 py-1 bg-blue-600 text-white hover:bg-blue-700 rounded-md text-xs font-semibold">Check In</button>` : ''}
                         <button onclick="viewTicketDetails('${safeRef}')" 
                                 class="text-blue-600 hover:text-blue-800 text-sm font-medium">
@@ -325,13 +331,38 @@ async function confirmBooking(bookingId) {
         });
         if (!res.ok) {
             const errData = await res.json().catch(() => ({}));
-            throw new Error(errData.error || errData.message || `Gagal konfirmasi (HTTP ${res.status})`);
+            throw new Error(errData.detail || errData.error || errData.message || `Gagal konfirmasi (HTTP ${res.status})`);
         }
         showToast('Booking berhasil dikonfirmasi!');
         loadBookings();
     } catch (error) {
         console.error('Error confirming booking:', error);
         showToast(error.message || 'Gagal mengonfirmasi booking', true);
+    }
+}
+
+async function cancelPendingBooking(bookingId, bookingRef) {
+    if (!bookingId) return;
+    if (!confirm(`Batalkan pesanan PENDING ${bookingRef || '#' + bookingId}? Kursi akan langsung dikembalikan.`)) return;
+
+    const token = localStorage.getItem('accessToken') || localStorage.getItem('jwtToken');
+    try {
+        const res = await fetch(`/api/bookings/${bookingId}/cancel`, {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json',
+                ...(token ? { 'Authorization': `Bearer ${token}` } : {})
+            }
+        });
+        if (!res.ok) {
+            const errData = await res.json().catch(() => ({}));
+            throw new Error(errData.detail || errData.error || errData.message || `Gagal membatalkan (HTTP ${res.status})`);
+        }
+        showToast(`Booking ${bookingRef || '#' + bookingId} berhasil dibatalkan`);
+        loadBookings();
+    } catch (error) {
+        console.error('Error cancelling pending booking:', error);
+        showToast(error.message || 'Gagal membatalkan booking', true);
     }
 }
 
@@ -444,6 +475,7 @@ function showTicketModal(booking) {
                         class="px-4 py-2 bg-gray-500 text-white rounded-lg hover:bg-gray-600">
                     Tutup
                 </button>
+                ${isPending && booking.id ? `<button onclick="this.closest('.fixed').remove(); cancelPendingBooking(${Number(booking.id)}, '${safeRef}')" class="px-4 py-2 bg-red-600 text-white rounded-lg hover:bg-red-700">Batalkan Booking</button>` : ''}
                 ${isPending && booking.id ? `<button onclick="this.closest('.fixed').remove(); confirmBooking(${Number(booking.id)})" class="px-4 py-2 bg-emerald-600 text-white rounded-lg hover:bg-emerald-700">Konfirmasi Booking</button>` : ''}
                 <button onclick="printTicket('${safeRef}')" 
                         class="px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700">

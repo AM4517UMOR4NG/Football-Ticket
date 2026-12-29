@@ -66,10 +66,23 @@
         localStorage.setItem('loginTime', new Date().toISOString());
     }
 
+    function resolvePostLoginUrl(role) {
+        const requested = new URLSearchParams(window.location.search).get('redirect');
+        if (requested && /^[a-z0-9_-]+\.html(\?[a-zA-Z0-9_=&%-]+)?$/i.test(requested)) {
+            return requested;
+        }
+        const normalizedRole = String(role || '').toUpperCase();
+        if (normalizedRole === 'ADMIN') return 'admin-dashboard.html';
+        if (normalizedRole === 'CASHIER') return 'cashier-dashboard.html';
+        return REDIRECT_URL;
+    }
+
     function handleLoginSuccess(response) {
-        persistAuthSession(response.data || {});
+        const payload = response.data || {};
+        persistAuthSession(payload);
+        const dest = resolvePostLoginUrl(payload.role);
         showSuccess('Login successful! Redirecting...');
-        setTimeout(() => { window.location.href = REDIRECT_URL; }, 1200);
+        setTimeout(() => { window.location.href = dest; }, 1200);
     }
 
     function resolveLoginError(error) {
@@ -153,8 +166,9 @@
                 timeout: 5000
             });
             if (res.status === 200 && res.data) {
+                const dest = resolvePostLoginUrl(res.data.role || localStorage.getItem('userRole'));
                 showSuccess('Welcome back! Redirecting...');
-                setTimeout(() => { window.location.href = REDIRECT_URL; }, 900);
+                setTimeout(() => { window.location.href = dest; }, 900);
             }
         } catch (err) {
             if (err?.response?.status === 401 || err?.response?.status === 403) {

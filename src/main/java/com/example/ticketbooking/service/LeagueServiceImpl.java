@@ -4,6 +4,7 @@ import com.example.ticketbooking.dto.LeagueDTO;
 import com.example.ticketbooking.entity.Event;
 import com.example.ticketbooking.entity.League;
 import com.example.ticketbooking.exception.ResourceNotFoundException;
+import com.example.ticketbooking.repository.BookingRepository;
 import com.example.ticketbooking.repository.LeagueRepository;
 import com.example.ticketbooking.repository.WishlistRepository;
 import lombok.RequiredArgsConstructor;
@@ -20,6 +21,7 @@ public class LeagueServiceImpl implements LeagueService {
 
     private final LeagueRepository leagueRepository;
     private final WishlistRepository wishlistRepository;
+    private final BookingRepository bookingRepository;
 
     @Override
     @Transactional(readOnly = true)
@@ -120,6 +122,12 @@ public class LeagueServiceImpl implements LeagueService {
         League league = leagueRepository.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException("League not found with id: " + id));
         if (league.getEvents() != null) {
+            for (Event event : league.getEvents()) {
+                if (event.getId() != null && bookingRepository.existsByEvent_Id(event.getId())) {
+                    throw new IllegalStateException(
+                            "Cannot delete league containing matches with existing bookings. Set league status to INACTIVE instead.");
+                }
+            }
             for (Event event : league.getEvents()) {
                 if (event.getId() != null) {
                     wishlistRepository.deleteByEvent_Id(event.getId());

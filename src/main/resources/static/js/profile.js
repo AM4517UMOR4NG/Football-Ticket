@@ -417,7 +417,15 @@
                 throw new Error(data.error || 'Failed to change password');
             }
             document.getElementById('password-form').reset();
-            showToast(data.message || 'Password updated successfully.', 'success');
+            showToast(data.message || 'Password updated. Redirecting to sign in...', 'success');
+            setTimeout(() => {
+                ['accessToken', 'jwtToken', 'refreshToken', 'userId', 'username', 'userRole', 'userData', 'loginTime', 'sessionExpiry']
+                    .forEach(k => {
+                        try { localStorage.removeItem(k); } catch (_) {}
+                        try { sessionStorage.removeItem(k); } catch (_) {}
+                    });
+                window.location.href = 'login.html';
+            }, 1400);
         } catch (err) {
             if (err.message !== 'Unauthorized') {
                 showToast(err.message || 'Failed to change password', 'error');

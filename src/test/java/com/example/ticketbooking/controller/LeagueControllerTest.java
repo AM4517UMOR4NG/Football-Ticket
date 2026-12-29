@@ -30,8 +30,9 @@ class LeagueControllerTest {
     @Test
     void queryEndpointsReturnExpectedListsAndMaps() {
         LeagueDTO pl = sampleLeague(1L, "Premier League");
+        LeagueDTO eredivisie = sampleLeague(2L, "Eredivisie");
         when(leagueService.getAllLeagues()).thenReturn(List.of(pl));
-        when(leagueService.getActiveLeagues()).thenReturn(List.of(pl));
+        when(leagueService.getActiveLeagues()).thenReturn(List.of(pl, eredivisie));
         when(leagueService.getLeagueById(1L)).thenReturn(pl);
         when(leagueService.getLeagueById(99L)).thenThrow(new ResourceNotFoundException("Not found"));
         when(leagueService.getLeagueByName("Premier League")).thenReturn(pl);
@@ -41,7 +42,7 @@ class LeagueControllerTest {
         when(leagueService.getEventCountByLeague(1L)).thenReturn(3L);
 
         assertEquals(1, controller.getAllLeagues().getBody().size());
-        assertEquals(1, controller.getActiveLeagues().getBody().size());
+        assertEquals(2, controller.getActiveLeagues().getBody().size());
         assertEquals(200, controller.getLeagueById(1L).getStatusCode().value());
         assertEquals(404, controller.getLeagueById(99L).getStatusCode().value());
         assertEquals(200, controller.getLeagueByName("Premier League").getStatusCode().value());
@@ -49,7 +50,10 @@ class LeagueControllerTest {
         assertEquals(1, controller.getLeaguesByCountry("England").getBody().size());
         assertEquals(1, controller.searchLeagues("Prem").getBody().size());
         assertEquals(3L, controller.getEventCountByLeague(1L).getBody().get("eventCount"));
-        assertEquals(6, controller.getAllLeaguesMap().getBody().size());
+        var map = controller.getAllLeaguesMap().getBody();
+        assertEquals(2, map.size());
+        assertTrue(map.containsKey("premier"));
+        assertTrue(map.containsKey("eredivisie"));
     }
 
     @Test
@@ -71,5 +75,8 @@ class LeagueControllerTest {
         assertEquals(204, controller.deleteLeague(1L).getStatusCode().value());
         doThrow(new ResourceNotFoundException("Missing")).when(leagueService).deleteLeague(99L);
         assertEquals(404, controller.deleteLeague(99L).getStatusCode().value());
+
+        doThrow(new IllegalStateException("Cannot delete league with existing bookings")).when(leagueService).deleteLeague(50L);
+        assertEquals(409, controller.deleteLeague(50L).getStatusCode().value());
     }
 }

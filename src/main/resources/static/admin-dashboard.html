@@ -185,6 +185,147 @@
             </div>
         </div>
 
+        <!-- Match Management Table -->
+        <div class="bg-white dark:bg-[#161a1d] border border-gray-200/80 dark:border-[#242a2e] rounded-2xl shadow-sm p-6 md:p-7 mb-8">
+            <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 mb-4">
+                <div>
+                    <h2 class="text-xl font-bold text-gray-900 dark:text-white">Match Management</h2>
+                    <p class="text-xs text-gray-500 dark:text-gray-400">Create fixtures, toggle status, or remove unbooked matches</p>
+                </div>
+                <button type="button" onclick="openCreateEventModal()"
+                    class="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-semibold text-sm shadow-sm transition">
+                    <i class="fas fa-plus" aria-hidden="true"></i> Add Match
+                </button>
+            </div>
+            <div class="overflow-x-auto">
+                <table id="admin-events-table" class="table min-w-full border border-gray-200 dark:border-[#242a2e] rounded-lg">
+                    <thead>
+                        <tr>
+                            <th>ID</th>
+                            <th>Match</th>
+                            <th>League</th>
+                            <th>Seats</th>
+                            <th>Price</th>
+                            <th>Status</th>
+                            <th>Actions</th>
+                        </tr>
+                    </thead>
+                    <tbody id="admin-events-tbody">
+                        <tr>
+                            <td colspan="7">Loading...</td>
+                        </tr>
+                    </tbody>
+                </table>
+            </div>
+        </div>
+
+        <!-- League Management Table -->
+        <div class="bg-white dark:bg-[#161a1d] border border-gray-200/80 dark:border-[#242a2e] rounded-2xl shadow-sm p-6 md:p-7 mb-8">
+            <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 mb-4">
+                <div>
+                    <h2 class="text-xl font-bold text-gray-900 dark:text-white">League Management</h2>
+                    <p class="text-xs text-gray-500 dark:text-gray-400">Manage active football competitions shown across the storefront</p>
+                </div>
+                <button type="button" onclick="openCreateLeagueModal()"
+                    class="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white font-semibold text-sm shadow-sm transition">
+                    <i class="fas fa-trophy" aria-hidden="true"></i> Add League
+                </button>
+            </div>
+            <div class="overflow-x-auto">
+                <table id="admin-leagues-table" class="table min-w-full border border-gray-200 dark:border-[#242a2e] rounded-lg">
+                    <thead>
+                        <tr>
+                            <th>ID</th>
+                            <th>League Name</th>
+                            <th>Country</th>
+                            <th>Teams</th>
+                            <th>Status</th>
+                            <th>Actions</th>
+                        </tr>
+                    </thead>
+                    <tbody id="admin-leagues-tbody">
+                        <tr>
+                            <td colspan="6">Loading...</td>
+                        </tr>
+                    </tbody>
+                </table>
+            </div>
+        </div>
+
+        <!-- Create Match Modal -->
+        <div id="create-event-modal" class="fixed inset-0 bg-black/60 hidden items-center justify-center z-50 p-4">
+            <div class="bg-white dark:bg-[#161a1d] border border-gray-200 dark:border-[#242a2e] rounded-2xl max-w-lg w-full p-6 shadow-xl">
+                <div class="flex items-center justify-between mb-4">
+                    <h3 class="text-lg font-bold text-gray-900 dark:text-white">Add New Match</h3>
+                    <button type="button" onclick="closeAdminModals()" class="text-gray-400 hover:text-gray-600 text-xl">&times;</button>
+                </div>
+                <form id="create-event-form" class="space-y-4">
+                    <div>
+                        <label for="new-event-title" class="block text-xs font-semibold uppercase text-gray-600 dark:text-gray-300 mb-1">Match Title</label>
+                        <input id="new-event-title" type="text" required placeholder="e.g. Liverpool vs Real Madrid" class="w-full px-3 py-2 rounded-lg border border-gray-300 dark:border-[#2e363b] bg-white dark:bg-[#111518] text-sm">
+                    </div>
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                        <div>
+                            <label for="new-event-venue" class="block text-xs font-semibold uppercase text-gray-600 dark:text-gray-300 mb-1">Stadium / Venue</label>
+                            <input id="new-event-venue" type="text" required placeholder="Anfield, Liverpool" class="w-full px-3 py-2 rounded-lg border border-gray-300 dark:border-[#2e363b] bg-white dark:bg-[#111518] text-sm">
+                        </div>
+                        <div>
+                            <label for="new-event-league" class="block text-xs font-semibold uppercase text-gray-600 dark:text-gray-300 mb-1">League</label>
+                            <select id="new-event-league" class="w-full px-3 py-2 rounded-lg border border-gray-300 dark:border-[#2e363b] bg-white dark:bg-[#111518] text-sm"></select>
+                        </div>
+                    </div>
+                    <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                        <div>
+                            <label for="new-event-date" class="block text-xs font-semibold uppercase text-gray-600 dark:text-gray-300 mb-1">Kickoff Date</label>
+                            <input id="new-event-date" type="datetime-local" required class="w-full px-3 py-2 rounded-lg border border-gray-300 dark:border-[#2e363b] bg-white dark:bg-[#111518] text-sm">
+                        </div>
+                        <div>
+                            <label for="new-event-seats" class="block text-xs font-semibold uppercase text-gray-600 dark:text-gray-300 mb-1">Total Seats</label>
+                            <input id="new-event-seats" type="number" min="1" value="50000" required class="w-full px-3 py-2 rounded-lg border border-gray-300 dark:border-[#2e363b] bg-white dark:bg-[#111518] text-sm">
+                        </div>
+                        <div>
+                            <label for="new-event-price" class="block text-xs font-semibold uppercase text-gray-600 dark:text-gray-300 mb-1">Price (IDR)</label>
+                            <input id="new-event-price" type="number" min="0" step="10000" value="750000" required class="w-full px-3 py-2 rounded-lg border border-gray-300 dark:border-[#2e363b] bg-white dark:bg-[#111518] text-sm">
+                        </div>
+                    </div>
+                    <div class="flex justify-end gap-2 pt-2">
+                        <button type="button" onclick="closeAdminModals()" class="px-4 py-2 rounded-lg border border-gray-300 dark:border-[#2e363b] text-sm font-medium">Cancel</button>
+                        <button type="submit" class="px-4 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-semibold">Create Match</button>
+                    </div>
+                </form>
+            </div>
+        </div>
+
+        <!-- Create League Modal -->
+        <div id="create-league-modal" class="fixed inset-0 bg-black/60 hidden items-center justify-center z-50 p-4">
+            <div class="bg-white dark:bg-[#161a1d] border border-gray-200 dark:border-[#242a2e] rounded-2xl max-w-md w-full p-6 shadow-xl">
+                <div class="flex items-center justify-between mb-4">
+                    <h3 class="text-lg font-bold text-gray-900 dark:text-white">Add New League</h3>
+                    <button type="button" onclick="closeAdminModals()" class="text-gray-400 hover:text-gray-600 text-xl">&times;</button>
+                </div>
+                <form id="create-league-form" class="space-y-4">
+                    <div>
+                        <label for="new-league-name" class="block text-xs font-semibold uppercase text-gray-600 dark:text-gray-300 mb-1">League Name</label>
+                        <input id="new-league-name" type="text" required placeholder="e.g. Eredivisie" class="w-full px-3 py-2 rounded-lg border border-gray-300 dark:border-[#2e363b] bg-white dark:bg-[#111518] text-sm">
+                    </div>
+                    <div class="grid grid-cols-2 gap-3">
+                        <div>
+                            <label for="new-league-country" class="block text-xs font-semibold uppercase text-gray-600 dark:text-gray-300 mb-1">Country</label>
+                            <input id="new-league-country" type="text" required placeholder="Netherlands" class="w-full px-3 py-2 rounded-lg border border-gray-300 dark:border-[#2e363b] bg-white dark:bg-[#111518] text-sm">
+                        </div>
+                        <div>
+                            <label for="new-league-teams" class="block text-xs font-semibold uppercase text-gray-600 dark:text-gray-300 mb-1">Total Teams</label>
+                            <input id="new-league-teams" type="number" min="2" value="18" class="w-full px-3 py-2 rounded-lg border border-gray-300 dark:border-[#2e363b] bg-white dark:bg-[#111518] text-sm">
+                        </div>
+                    </div>
+                    <div class="flex justify-end gap-2 pt-2">
+                        <button type="button" onclick="closeAdminModals()" class="px-4 py-2 rounded-lg border border-gray-300 dark:border-[#2e363b] text-sm font-medium">Cancel</button>
+                        <button type="submit" class="px-4 py-2 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-semibold">Create League</button>
+                    </div>
+                </form>
+            </div>
+        </div>
+
         <!-- Toast Notification -->
         <div id="toast"
             class="fixed bottom-6 right-6 bg-blue-700 text-white px-6 py-3 rounded-lg shadow-lg hidden z-50"></div>

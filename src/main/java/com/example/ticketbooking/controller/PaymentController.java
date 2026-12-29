@@ -246,6 +246,18 @@ public class PaymentController {
             String fraudStatus, String paymentType) {
         if (booking.getStatus() == Booking.BookingStatus.COMPLETED
                 || booking.getStatus() == Booking.BookingStatus.CANCELLED) {
+            String normalizedStatus = transactionStatus.toLowerCase(Locale.ROOT);
+            boolean isPaidSignal = "settlement".equals(normalizedStatus)
+                    || ("capture".equals(normalizedStatus) && "accept".equalsIgnoreCase(fraudStatus));
+            if (booking.getStatus() == Booking.BookingStatus.CANCELLED && isPaidSignal && securityAuditService != null) {
+                securityAuditService.logSuspiciousActivity(
+                        "LATE_PAYMENT_ON_CANCELLED_BOOKING",
+                        "midtrans",
+                        "orderId=" + booking.getBookingReference()
+                                + ", transaction_status=" + transactionStatus
+                                + ", amount=" + booking.getTotalAmount()
+                                + " (manual refund review required)");
+            }
             logger.warn("Ignoring Midtrans status '{}' for booking {} already in terminal state {}",
                     transactionStatus, booking.getBookingReference(), booking.getStatus());
             return;

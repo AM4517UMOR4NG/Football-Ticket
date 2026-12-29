@@ -297,4 +297,94 @@ class BookingServiceTest {
         verify(eventRepository).save(event);
         verify(bookingRepository).save(stale);
     }
+
+    @Test
+    void staffAccountsBypassPendingBookingCapForWalkInSales() {
+        User cashier = sampleUser(7L);
+        cashier.setRole("CASHIER");
+        Event event = sampleEvent(10L, 50);
+
+        BookingRequestDTO req = new BookingRequestDTO();
+        req.setEventId(10L);
+        req.setNumberOfTickets(2);
+
+        when(userRepository.findById(7L)).thenReturn(Optional.of(cashier));
+        when(eventRepository.findByIdForUpdate(10L)).thenReturn(Optional.of(event));
+        when(midtransService.isConfigured()).thenReturn(false);
+
+        BookingResponseDTO created = bookingService.createBooking(req, 7L);
+        assertEquals("PENDING", created.getStatus());
+        assertEquals(48, event.getAvailableSeats());
+        verify(bookingRepository, never()).countByUser_IdAndStatus(7L, Booking.BookingStatus.PENDING);
+    }
+
+    @Test
+    void cashierCanCancelPendingBookingOfCustomerButNotConfirmedBooking() {
+        User owner = sampleUser(1L);
+        Event event = sampleEvent(10L, 90);
+
+        Booking pending = new Booking();
+        pending.setId(60L);
+        pending.setBookingReference("BK-PEND-60");
+        pending.setUser(owner);
+        pending.setEvent(event);
+        pending.setNumberOfTickets(2);
+        pending.setTotalAmount(new BigDecimal("500000"));
+        pending.setStatus(Booking.BookingStatus.PENDING);
+
+        when(bookingRepository.findByIdForUpdate(60L)).thenReturn(Optional.of(pending));
+        when(eventRepository.findByIdForUpdate(10L)).thenReturn(Optional.of(event));
+
+        BookingResponseDTO cancelled = bookingService.cancelBooking(60L, 7L, false, true);
+        assertEquals("CANCELLED", cancelled.getStatus());
+        assertEquals(92, event.getAvailableSeats());
+        verify(securityAuditService).logAdminSecurityAction(
+                eq("CASHIER_CANCELLED_PENDING_BOOKING"), eq("cashier#7"), contains("BK-PEND-60"));
+
+        Booking confirmed = new Booking();
+        confirmed.setId(61L);
+        confirmed.setBookingReference("BK-CONF-61");
+        confirmed.setUser(owner);
+        confirmed.setEvent(event);
+        confirmed.setNumberOfTickets(1);
+        confirmed.setStatus(Booking.BookingStatus.CONFIRMED);
+
+        when(bookingRepository.findByIdForUpdate(61L)).thenReturn(Optional.of(confirmed));
+        assertThrows(AccessDeniedException.class, () -> bookingService.cancelBooking(61L, 7L, false, true));
+    }
+
+    @Test
+    void confirmAndCheckInRejectCancelledOrPastEvents() {
+        Event cancelledEvent = sampleEvent(15L, 50);
+        cancelledEvent.setStatus(Event.EventStatus.CANCELLED);
+
+        Booking pendingCancelledEvent = new Booking();
+        pendingCancelledEvent.setId(70L);
+        pendingCancelledEvent.setStatus(Booking.BookingStatus.PENDING);
+        pendingCancelledEvent.setEvent(cancelledEvent);
+
+        when(bookingRepository.findByIdForUpdate(70L)).thenReturn(Optional.of(pendingCancelledEvent));
+        assertThrows(IllegalArgumentException.class, () -> bookingService.confirmBookingAsStaff(70L));
+
+        Event pastEvent = sampleEvent(16L, 50);
+        pastEvent.setEventDate(LocalDateTime.now().minusHours(3));
+        Booking pendingPastEvent = new Booking();
+        pendingPastEvent.setId(71L);
+        pendingPastEvent.setStatus(Booking.BookingStatus.PENDING);
+        pendingPastEvent.setEvent(pastEvent);
+
+        when(bookingRepository.findByIdForUpdate(71L)).thenReturn(Optional.of(pendingPastEvent));
+        assertThrows(IllegalArgumentException.class, () -> bookingService.confirmBookingAsStaff(71L));
+
+        Booking confirmedCancelledEvent = new Booking();
+        confirmedCancelledEvent.setId(72L);
+        confirmedCancelledEvent.setBookingReference("BK-CANCELLED-EVT");
+        confirmedCancelledEvent.setStatus(Booking.BookingStatus.CONFIRMED);
+        confirmedCancelledEvent.setEvent(cancelledEvent);
+
+        when(bookingRepository.findByBookingReferenceForUpdate("BK-CANCELLED-EVT"))
+                .thenReturn(Optional.of(confirmedCancelledEvent));
+        assertThrows(IllegalStateException.class,
+                () -> bookingService.checkInTicket(null, "BK-CANCELLED-EVT", "cashier1"));
+    }
 }

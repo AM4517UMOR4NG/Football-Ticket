@@ -21,6 +21,8 @@ public interface BookingRepository extends JpaRepository<Booking, Long> {
 
     List<Booking> findByEvent_Id(Long eventId);
 
+    boolean existsByEvent_Id(Long eventId);
+
     Optional<Booking> findByBookingReference(String bookingReference);
 
     Optional<Booking> findByUser_IdAndIdempotencyKey(Long userId, String idempotencyKey);

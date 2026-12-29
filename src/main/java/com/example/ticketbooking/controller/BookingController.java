@@ -55,7 +55,7 @@ public class BookingController {
             String errorMessage = result.getFieldErrors().stream()
                     .map(error -> error.getField() + ": " + error.getDefaultMessage())
                     .collect(Collectors.joining(", "));
-            return ResponseEntity.badRequest().body(errorMessage);
+            return ResponseEntity.badRequest().body(Map.of("error", errorMessage));
         }
 
         User currentUser = getAuthenticatedUser();
@@ -100,7 +100,10 @@ public class BookingController {
                     .body(Map.of("error", e.getMessage()));
         } catch (Exception e) {
             logger.error("Error creating booking: {}", e.getMessage());
-            return ResponseEntity.badRequest().body("Failed to create booking: " + e.getMessage());
+            String reason = e.getMessage() != null && !e.getMessage().isBlank()
+                    ? e.getMessage()
+                    : "Failed to create booking";
+            return ResponseEntity.badRequest().body(Map.of("error", reason));
         }
     }
 
@@ -113,13 +116,16 @@ public class BookingController {
         }
 
         boolean isAdmin = "ADMIN".equalsIgnoreCase(currentUser.getRole());
-        if (userId != null && !isAdmin && !userId.equals(currentUser.getId())) {
+        boolean isCashier = "CASHIER".equalsIgnoreCase(currentUser.getRole());
+        if (userId != null && !isAdmin && !isCashier && !userId.equals(currentUser.getId())) {
             return ResponseEntity.status(HttpStatus.FORBIDDEN)
                     .body(new ErrorResponse("Forbidden", "Cannot cancel bookings for another user"));
         }
 
         try {
-            BookingResponseDTO response = bookingService.cancelBooking(bookingId, currentUser.getId(), isAdmin);
+            BookingResponseDTO response = isCashier
+                    ? bookingService.cancelBooking(bookingId, currentUser.getId(), isAdmin, true)
+                    : bookingService.cancelBooking(bookingId, currentUser.getId(), isAdmin);
             return ResponseEntity.ok(response);
         } catch (AccessDeniedException e) {
             return ResponseEntity.status(HttpStatus.FORBIDDEN)
