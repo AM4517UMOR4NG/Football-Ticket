@@ -24,6 +24,9 @@ public class BookingExportService {
 
     private final BookingRepository bookingRepository;
 
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private com.example.ticketbooking.metrics.TicketingMetrics ticketingMetrics;
+
     @Transactional(readOnly = true)
     public String exportBookingsCsv(String statusFilter) {
         List<Booking> bookings = resolveBookings(statusFilter);
@@ -54,6 +57,9 @@ public class BookingExportService {
                     .append(',')
                     .append(CsvSanitizer.escapeCell(booking.getCheckedInBy()))
                     .append('\n');
+        }
+        if (ticketingMetrics != null) {
+            ticketingMetrics.recordCsvExport();
         }
         return csv.toString();
     }
