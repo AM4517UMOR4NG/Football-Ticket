@@ -304,8 +304,11 @@ async function confirmBooking(bookingId) {
     }
 }
 
-// Simple toast used for notifications
 function showToast(message, isError = false) {
+    if (window.FT && window.FT.showToast) {
+        window.FT.showToast(message, isError);
+        return;
+    }
     const el = document.createElement('div');
     el.style.cssText = `
         position: fixed; top: 20px; right: 20px; z-index: 10000;
@@ -322,8 +325,10 @@ function setText(id, text) {
 }
 
 function formatCurrency(val) {
-    const num = Number(val || 0);
-    return new Intl.NumberFormat('id-ID', { style: 'currency', currency: 'IDR', maximumFractionDigits: 0 }).format(num);
+    if (window.FT && window.FT.formatCurrency) {
+        return window.FT.formatCurrency(val);
+    }
+    return new Intl.NumberFormat('id-ID', { style: 'currency', currency: 'IDR', maximumFractionDigits: 0 }).format(Number(val || 0));
 }
 
 function formatDateTime(dt) {
@@ -343,6 +348,9 @@ function getStatusBadge(status) {
 }
 
 function escapeHtml(str) {
+    if (window.FT && window.FT.escapeHtml) {
+        return window.FT.escapeHtml(str);
+    }
     return String(str).replace(/[&<>"']/g, s => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[s]));
 }
 
