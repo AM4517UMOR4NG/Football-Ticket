@@ -137,7 +137,9 @@ class AdminControllerTest {
 
         when(userRepository.findByUsername("admin1")).thenReturn(Optional.of(admin));
         when(userRepository.count()).thenReturn(5L);
+        when(userRepository.countByRole("USER")).thenReturn(2L);
         when(userRepository.countByRole("CASHIER")).thenReturn(2L);
+        when(userRepository.countByRole("ADMIN")).thenReturn(1L);
         when(bookingRepository.findAll()).thenReturn(List.of(confirmed));
         when(securityAuditService.isMaintenanceMode()).thenReturn(true);
 
@@ -145,7 +147,9 @@ class AdminControllerTest {
         assertEquals(200, statsRes.getStatusCode().value());
         Map<?, ?> stats = assertInstanceOf(Map.class, statsRes.getBody());
         assertEquals(450000.0, stats.get("totalRevenue"));
+        assertEquals(2L, stats.get("activeUsers"));
         assertEquals(2L, stats.get("cashierUsers"));
+        assertEquals(1L, stats.get("adminUsers"));
         assertEquals(true, stats.get("maintenanceMode"));
         assertEquals("Maintenance", stats.get("systemStatus"));
 
