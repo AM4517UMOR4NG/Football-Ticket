@@ -45,6 +45,9 @@ class TicketBookingApplicationTests {
 	@Autowired
 	private Flyway flyway;
 
+	@Autowired
+	private io.micrometer.core.instrument.MeterRegistry meterRegistry;
+
 	@Test
 	void contextLoads() {
 	}
@@ -199,13 +202,27 @@ class TicketBookingApplicationTests {
 		String adminToken = objectMapper.readTree(adminRes.getResponse().getContentAsString())
 				.get("accessToken").asText();
 
+		// Trigger an ADMIN CSV export so custom domain counters are exercised end-to-end
+		mockMvc.perform(get("/api/admin/bookings/export")
+						.header("Authorization", "Bearer " + adminToken))
+				.andExpect(status().isOk());
+
 		MvcResult promRes = mockMvc.perform(get("/actuator/prometheus")
 						.header("Authorization", "Bearer " + adminToken))
 				.andExpect(status().isOk())
 				.andReturn();
 		String body = promRes.getResponse().getContentAsString();
-		assertThat(body).contains("footballtix_bookings_created_total");
-		assertThat(body).contains("footballtix_exports_csv_total");
+		String matchedLines = body.lines()
+				.filter(line -> line.contains("footballtix_"))
+				.collect(java.util.stream.Collectors.joining(" | "));
+		assertThat(body)
+				.as("Expected footballtix_bookings_created_total (registry=%s); footballtix_ lines=[%s]",
+						meterRegistry.getClass().getSimpleName(), matchedLines)
+				.contains("footballtix_bookings_created_total");
+		assertThat(body)
+				.as("Expected footballtix_exports_csv_total (registry=%s); footballtix_ lines=[%s]",
+						meterRegistry.getClass().getSimpleName(), matchedLines)
+				.contains("footballtix_exports_csv_total");
 		assertThat(body).contains("application=\"footballtix\"");
 	}
 }

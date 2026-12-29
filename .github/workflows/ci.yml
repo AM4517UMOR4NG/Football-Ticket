@@ -52,10 +52,12 @@ jobs:
                           cls = tc.attrib.get("classname", "")
                           name = tc.attrib.get("name", "")
                           ftype = node.attrib.get("type", tag)
-                          msg = (node.attrib.get("message") or "").strip()
-                          body_lines = [ln.strip() for ln in (node.text or "").splitlines() if ln.strip()]
-                          snippet = " | ".join(body_lines[:4])
-                          detail = f"{ftype}: {msg} || {snippet}"[:800].replace("\n", " ")
+                          msg = " ".join((node.attrib.get("message") or "").split())
+                          if len(msg) > 550:
+                              msg = msg[:150] + " ... " + msg[-380:]
+                          frames = [ln.strip() for ln in (node.text or "").splitlines() if "com.example.ticketbooking" in ln]
+                          loc = frames[0] if frames else ""
+                          detail = f"{ftype}: {msg} || {loc}"[:900]
                           if found <= 10:
                               print(f"::error title={cls}#{name}::{detail}")
           if found == 0:
@@ -149,10 +151,12 @@ jobs:
                           cls = tc.attrib.get("classname", "")
                           name = tc.attrib.get("name", "")
                           ftype = node.attrib.get("type", tag)
-                          msg = (node.attrib.get("message") or "").strip()
-                          body_lines = [ln.strip() for ln in (node.text or "").splitlines() if ln.strip()]
-                          snippet = " | ".join(body_lines[:4])
-                          detail = f"{ftype}: {msg} || {snippet}"[:800].replace("\n", " ")
+                          msg = " ".join((node.attrib.get("message") or "").split())
+                          if len(msg) > 550:
+                              msg = msg[:150] + " ... " + msg[-380:]
+                          frames = [ln.strip() for ln in (node.text or "").splitlines() if "com.example.ticketbooking" in ln]
+                          loc = frames[0] if frames else ""
+                          detail = f"{ftype}: {msg} || {loc}"[:900]
                           if found <= 10:
                               print(f"::error title={cls}#{name}::{detail}")
           if found == 0:
