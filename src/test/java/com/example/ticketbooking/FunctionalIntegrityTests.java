@@ -46,7 +46,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
         "midtrans.server-key=",
         "midtrans.client-key=",
         "app.rate-limit.max-requests-per-minute=200",
-        "app.rate-limit.max-requests-per-hour=1000"
+        "app.rate-limit.max-requests-per-hour=1000",
+        "app.bookings.expiration-sweep-ms=3600000"
 })
 @AutoConfigureMockMvc
 class FunctionalIntegrityTests {
