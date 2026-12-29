@@ -518,9 +518,19 @@ paths:
   /api/bookings:
     post:
       tags: [Bookings]
-      summary: Reserve tickets with PESSIMISTIC_WRITE seat locking and initiate Midtrans Snap token
+      summary: Reserve tickets with PESSIMISTIC_WRITE seat locking, optional Idempotency-Key replay protection, and Midtrans Snap token
       security:
         - bearerAuth: []
+      parameters:
+        - in: header
+          name: Idempotency-Key
+          required: false
+          description: Optional client-generated key (8-128 chars, [A-Za-z0-9._:-]) to safely retry booking creation without duplicate reservations or double seat deductions.
+          schema:
+            type: string
+            minLength: 8
+            maxLength: 128
+            example: bk-9b1deb4d-3b7d-4bad-9bdd-2b0d7b3dcb6d
       requestBody:
         required: true
         content:
@@ -529,13 +539,22 @@ paths:
               $ref: '#/components/schemas/CreateBookingRequest'
       responses:
         '200':
-          description: Booking created
+          description: Booking created (or replayed when X-Idempotent-Replayed header is true)
+          headers:
+            X-Idempotent-Replayed:
+              description: Set to 'true' when returning an existing booking matched by Idempotency-Key.
+              schema:
+                type: string
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/BookingResponse'
         '400':
-          description: Insufficient seats or invalid quantity
+          description: Insufficient seats, invalid quantity, or malformed Idempotency-Key
+        '409':
+          description: Idempotency-Key already used with a different eventId or ticket quantity
+        '429':
+          description: Pending unpaid booking cap or booking rate limit exceeded
 
   /api/bookings/my-bookings:
     get:

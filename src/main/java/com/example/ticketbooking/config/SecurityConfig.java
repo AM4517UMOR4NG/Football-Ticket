@@ -79,7 +79,10 @@ public class SecurityConfig {
                                 antMatcher(HttpMethod.GET, "/faq"),
                                 antMatcher(HttpMethod.GET, "/terms"),
                                 antMatcher(HttpMethod.GET, "/privacypolicy"),
-                                antMatcher(HttpMethod.GET, "/api/privacy-policy/**")).permitAll()
+                                antMatcher(HttpMethod.GET, "/api/privacy-policy/**"),
+                                antMatcher(HttpMethod.GET, "/actuator/health"),
+                                antMatcher(HttpMethod.GET, "/actuator/health/**"),
+                                antMatcher(HttpMethod.GET, "/actuator/info")).permitAll()
                         // Public authentication endpoints (verify requires valid JWT)
                         .requestMatchers(
                                 antMatcher(HttpMethod.POST, "/api/auth/login"),

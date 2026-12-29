@@ -604,6 +604,111 @@ class FunctionalIntegrityTests {
         assertThat(afterRace.getCheckedInAt()).isNotNull();
     }
 
+    @Test
+    void bookingIdempotencyKeyReplaysSafelyRejectsPayloadMismatchAndHandlesConcurrentRetries() throws Exception {
+        User fan = registerAndFetchUser("idemp", "Strong#Pass92");
+        String fanToken = loginAndGetToken(fan.getUsername(), "Strong#Pass92");
+
+        Event event = new Event();
+        event.setTitle("Idempotency Match " + UUID.randomUUID().toString().substring(0, 6));
+        event.setDescription("Idempotency replay and race test");
+        event.setVenue("Replay Stadium");
+        event.setEventDate(LocalDateTime.now().plusDays(15));
+        event.setTotalSeats(10);
+        event.setAvailableSeats(10);
+        event.setPrice(new BigDecimal("300000.00"));
+        event.setStatus(Event.EventStatus.ACTIVE);
+        event = eventRepository.save(event);
+
+        // Malformed Idempotency-Key (< 8 chars) rejected with 400
+        mockMvc.perform(post("/api/bookings")
+                        .header("Authorization", "Bearer " + fanToken)
+                        .header("Idempotency-Key", "short")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of("eventId", event.getId(), "numberOfTickets", 2))))
+                .andExpect(status().isBadRequest());
+
+        String key = "bk-idem-" + UUID.randomUUID();
+        String payload = objectMapper.writeValueAsString(Map.of("eventId", event.getId(), "numberOfTickets", 2));
+
+        // First call creates booking and deducts 2 seats (10 -> 8)
+        MvcResult firstRes = mockMvc.perform(post("/api/bookings")
+                        .header("Authorization", "Bearer " + fanToken)
+                        .header("Idempotency-Key", key)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(payload))
+                .andExpect(status().isOk())
+                .andExpect(header().doesNotExist("X-Idempotent-Replayed"))
+                .andReturn();
+        JsonNode firstJson = objectMapper.readTree(firstRes.getResponse().getContentAsString());
+        assertThat(eventRepository.findById(event.getId()).orElseThrow().getAvailableSeats()).isEqualTo(8);
+
+        // Retry with identical Idempotency-Key + payload returns exact same booking without deducting more seats
+        MvcResult replayRes = mockMvc.perform(post("/api/bookings")
+                        .header("Authorization", "Bearer " + fanToken)
+                        .header("Idempotency-Key", key)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(payload))
+                .andExpect(status().isOk())
+                .andExpect(header().string("X-Idempotent-Replayed", "true"))
+                .andReturn();
+        JsonNode replayJson = objectMapper.readTree(replayRes.getResponse().getContentAsString());
+        assertThat(replayJson.get("id").asLong()).isEqualTo(firstJson.get("id").asLong());
+        assertThat(replayJson.get("bookingReference").asText()).isEqualTo(firstJson.get("bookingReference").asText());
+        assertThat(eventRepository.findById(event.getId()).orElseThrow().getAvailableSeats()).isEqualTo(8);
+
+        // Reusing the same Idempotency-Key with a different ticket quantity returns 409 Conflict
+        mockMvc.perform(post("/api/bookings")
+                        .header("Authorization", "Bearer " + fanToken)
+                        .header("Idempotency-Key", key)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of("eventId", event.getId(), "numberOfTickets", 3))))
+                .andExpect(status().isConflict());
+        assertThat(eventRepository.findById(event.getId()).orElseThrow().getAvailableSeats()).isEqualTo(8);
+
+        // Concurrent identical retries with a fresh Idempotency-Key create exactly 1 booking and deduct seats once (8 -> 6)
+        Long eventId = event.getId();
+        String raceKey = "bk-race-" + UUID.randomUUID();
+        int threads = 4;
+        ExecutorService executor = Executors.newFixedThreadPool(threads);
+        CountDownLatch ready = new CountDownLatch(threads);
+        CountDownLatch start = new CountDownLatch(1);
+        List<Future<BookingService.BookingCreationResult>> futures = new ArrayList<>();
+
+        for (int i = 0; i < threads; i++) {
+            futures.add(executor.submit(() -> {
+                ready.countDown();
+                start.await(5, TimeUnit.SECONDS);
+                BookingRequestDTO req = new BookingRequestDTO();
+                req.setEventId(eventId);
+                req.setNumberOfTickets(2);
+                return bookingService.createBookingWithIdempotency(req, fan.getId(), raceKey);
+            }));
+        }
+
+        assertThat(ready.await(5, TimeUnit.SECONDS)).isTrue();
+        start.countDown();
+
+        int freshCreated = 0;
+        int replayedCount = 0;
+        java.util.Set<String> refs = new java.util.HashSet<>();
+        for (Future<BookingService.BookingCreationResult> f : futures) {
+            BookingService.BookingCreationResult res = f.get(15, TimeUnit.SECONDS);
+            refs.add(res.booking().getBookingReference());
+            if (res.replayed()) {
+                replayedCount++;
+            } else {
+                freshCreated++;
+            }
+        }
+        executor.shutdownNow();
+
+        assertThat(refs).hasSize(1);
+        assertThat(freshCreated).isEqualTo(1);
+        assertThat(replayedCount).isEqualTo(threads - 1);
+        assertThat(eventRepository.findById(eventId).orElseThrow().getAvailableSeats()).isEqualTo(6);
+    }
+
     private User registerAndFetchUser(String prefix, String password) throws Exception {
         String suffix = UUID.randomUUID().toString().substring(0, 6);
         String username = prefix + "_" + suffix;

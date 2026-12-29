@@ -49,7 +49,8 @@ public class BookingController {
     @PostMapping
     public ResponseEntity<?> createBooking(@Valid @RequestBody BookingRequestDTO bookingRequestDTO,
             BindingResult result,
-            @RequestParam(required = false) Long userId) {
+            @RequestParam(required = false) Long userId,
+            @RequestHeader(value = "Idempotency-Key", required = false) String idempotencyKey) {
         if (result.hasErrors()) {
             String errorMessage = result.getFieldErrors().stream()
                     .map(error -> error.getField() + ": " + error.getDefaultMessage())
@@ -68,8 +69,31 @@ public class BookingController {
         }
 
         try {
-            BookingResponseDTO response = bookingService.createBooking(bookingRequestDTO, currentUser.getId());
-            return ResponseEntity.ok(response);
+            BookingService.BookingCreationResult created = bookingService.createBookingWithIdempotency(
+                    bookingRequestDTO, currentUser.getId(), idempotencyKey);
+            ResponseEntity.BodyBuilder builder = ResponseEntity.ok();
+            if (created.replayed()) {
+                builder.header("X-Idempotent-Replayed", "true");
+            }
+            return builder.body(created.booking());
+        } catch (com.example.ticketbooking.exception.IdempotencyConflictException e) {
+            return ResponseEntity.status(HttpStatus.CONFLICT)
+                    .body(Map.of("error", e.getMessage()));
+        } catch (org.springframework.dao.DataIntegrityViolationException e) {
+            if (idempotencyKey != null && !idempotencyKey.isBlank()) {
+                try {
+                    BookingService.BookingCreationResult replayed = bookingService.replayIdempotentBooking(
+                            bookingRequestDTO, currentUser.getId(), idempotencyKey);
+                    return ResponseEntity.ok()
+                            .header("X-Idempotent-Replayed", "true")
+                            .body(replayed.booking());
+                } catch (com.example.ticketbooking.exception.IdempotencyConflictException conflict) {
+                    return ResponseEntity.status(HttpStatus.CONFLICT)
+                            .body(Map.of("error", conflict.getMessage()));
+                }
+            }
+            return ResponseEntity.status(HttpStatus.CONFLICT)
+                    .body(Map.of("error", "Duplicate booking conflict"));
         } catch (IllegalStateException e) {
             logger.warn("Booking rate/pending limit exceeded for user {}: {}", currentUser.getUsername(), e.getMessage());
             return ResponseEntity.status(HttpStatus.TOO_MANY_REQUESTS)

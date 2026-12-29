@@ -13,56 +13,7 @@
 </head>
 <body>
 
-    <nav class="bg-white shadow-lg sticky top-0 z-50">
-        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-            <div class="flex items-center justify-between h-16">
-                <!-- Logo (Left) -->
-                <div class="flex-shrink-0 flex items-center">
-                    <svg class="h-8 w-8 text-blue-700" fill="currentColor" viewBox="0 0 24 24">
-                        <path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm0 18c-4.41 0-8-3.59-8-8s3.59-8 8-8 8 3.59 8 8-3.59 8-8 8zm-2-3.5l6-4.5-6-4.5v9z"></path>
-                    </svg>
-                    <span class="ml-2 text-xl font-bold text-gray-900">FootballTix</span>
-                </div>
-                <!-- Navigation Links and Auth (Right) -->
-                <div class="hidden md:flex items-center space-x-4">
-                    <a href="index.html" class="px-3 py-2 rounded-md text-sm font-medium text-gray-500 hover:text-blue-700">Home</a>
-                    <a href="events.html" class="px-3 py-2 rounded-md text-sm font-medium text-gray-500 hover:text-blue-700">Matches</a>
-                    <a href="bookings.html" class="px-3 py-2 rounded-md text-sm font-medium text-gray-500 hover:text-blue-700">My Bookings</a>
-                    <a href="leagues.html" class="px-3 py-2 rounded-md text-sm font-medium text-gray-500 hover:text-blue-700">Leagues</a>
-                    <a href="profile.html" id="profile-link" class="px-3 py-2 rounded-md text-sm font-medium text-gray-500 hover:text-blue-700 hidden">Profile</a>
-                    <a href="admin-dashboard.html" id="admin-link" class="px-3 py-2 rounded-md text-sm font-medium text-orange-600 font-bold hidden">Admin Dashboard</a>
-                    <a href="admin-profile.html" id="admin-profile-link" class="px-3 py-2 rounded-md text-sm font-medium text-orange-500 hover:text-orange-700 hidden">Admin Profile</a>
-                    <div id="auth-status"></div>
-                    </div>
-                </div>
-                <!-- Hamburger Icon for Mobile -->
-                <div class="md:hidden flex items-center">
-                    <label for="menu-checkbox" class="text-gray-900 focus:outline-none">
-                        <svg class="h-6 w-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6h16M4 12h16m-7 6h7"></path>
-                        </svg>
-                    </label>
-                </div>
-            </div>
-            <input type="checkbox" id="menu-checkbox" class="hidden peer">
-            <!-- Mobile Menu (Hidden by Default) -->
-            <div id="mobile-menu" class="md:hidden bg-white shadow-lg hidden peer-checked:block">
-                <div class="px-2 pt-2 pb-3 space-y-1 sm:px-3">
-                    <a href="index.html" class="block px-3 py-2 rounded-md text-base font-medium text-gray-600 hover:bg-gray-50">Home</a>
-                    <a href="events.html" class="block px-3 py-2 rounded-md text-base font-medium text-gray-600 hover:bg-gray-50">Matches</a>
-                    <a href="bookings.html" class="block px-3 py-2 rounded-md text-base font-medium text-gray-600 hover:bg-gray-50">My Bookings</a>
-                    <a href="leagues.html" class="block px-3 py-2 rounded-md text-base font-medium text-gray-600 hover:bg-gray-50">Leagues</a>
-                    <a href="profile.html" id="profile-mobile-link" class="block px-3 py-2 rounded-md text-base font-medium text-gray-600 hover:bg-gray-50 hidden">Profile</a>
-                    <a href="admin-dashboard.html" id="admin-mobile-link" class="block px-3 py-2 rounded-md text-base font-medium text-orange-600 font-bold hidden">Admin Dashboard</a>
-                    <a href="admin-profile.html" id="admin-profile-mobile-link" class="block px-3 py-2 rounded-md text-base font-medium text-orange-500 hover:text-orange-700 hidden">Admin Profile</a>
-                    <div id="auth-status-mobile"></div>
-                    <div id="sign-in-link">
-                        <a href="login.html" class="block px-3 py-2 rounded-md text-base font-medium text-white bg-blue-600 hover:bg-blue-700">Sign In</a>
-                    </div>
-                </div>
-            </div>
-        </div>
-    </nav>
+    <nav></nav>
 
     <!-- Hero Section -->
     <div class="hero-pattern text-white">
@@ -389,59 +340,7 @@
     </div>
 
     <!-- Footer -->
-    <footer class="bg-gray-900 text-white">
-        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-12">
-            <div class="grid grid-cols-1 md:grid-cols-4 gap-8">
-                <div>
-                    <div class="flex items-center mb-4">
-                        <svg class="h-8 w-8 text-blue-400" fill="currentColor" viewBox="0 0 24 24">
-                            <path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm0 18c-4.41 0-8-3.59-8-8s3.59-8 8-8 8 3.59 8 8-3.59 8-8 8zm-2-3.5l6-4.5-6-4.5v9z"></path>
-                        </svg>
-                        <span class="ml-2 text-xl font-bold">FootballTix</span>
-                    </div>
-                    <p class="text-gray-400">Your trusted partner in football ticketing worldwide.</p>
-                </div>
-                <div>
-                    <h3 class="text-lg font-semibold mb-4">Quick Links</h3>
-                    <ul class="space-y-2">
-                        <li><a href="index.html" class="text-gray-400 hover:text-white">Home</a></li>
-                        <li><a href="events.html" class="text-gray-400 hover:text-white">Matches</a></li>
-                        <li><a href="leagues.html" class="text-gray-400 hover:text-white">Leagues</a></li>
-                        <li><a href="about.html" class="text-gray-400 hover:text-white">About</a></li>
-                    </ul>
-                </div>
-                <div>
-                    <h3 class="text-lg font-semibold mb-4">Support</h3>
-                    <ul class="space-y-2">
-                        <li><a href="contactus.html" class="text-gray-400 hover:text-white">Contact</a></li>
-                        <li><a href="faq.html" class="text-gray-400 hover:text-white">FAQ</a></li>
-                        <li><a href="refund-policy.html" class="text-gray-400 hover:text-white font-bold" aria-current="page">Refund Policy</a></li>
-                        <li><a href="terms.html" class="text-gray-400 hover:text-white">Terms</a></li>
-                    </ul>
-                </div>
-                <div>
-                    <h3 class="text-lg font-semibold mb-4">Contact</h3>
-                    <ul class="space-y-3 text-gray-400">
-                        <li class="flex items-center">
-                            <svg class="w-6 h-6 mr-3 text-blue-500" fill="currentColor" viewBox="0 0 24 24"><path d="M12 2C8.1 2 4.7 4.1 3 7.6c-.2.5-.1 1 .3 1.4l1.7 1.7c.4.4.4 1 0 1.4l-1.7 1.7c-.3.3-.5.8-.4 1.3C4.8 20 8.1 22 12 22c4 0 7.3-2 8.8-5.6.1-.5 0-1-.4-1.3l-1.7-1.7c-.4-.4-.4-1 0-1.4L20.4 9c.4-.4.5-.9.3-1.4C19.3 4.1 15.9 2 12 2z"/></svg>
-                            <a href="https://www.google.com/maps/search/?api=1&query=123+Stadium+Street,+London,+UK" target="_blank" rel="noopener noreferrer" class="hover:text-white">123 Stadium Street, London, UK</a>
-                        </li>
-                        <li class="flex items-center">
-                            <svg class="w-6 h-6 mr-3 text-blue-500" fill="currentColor" viewBox="0 0 24 24"><path d="M6.62 10.79a15.05 15.05 0 006.6 6.6l2.2-2.2a1 1 0 01.9-.27c1 .2 2 .3 3 .3a1 1 0 011 1v3a1 1 0 01-1 1C9.07 21.5 2.5 14.93 2.5 6a1 1 0 011-1h3a1 1 0 011 1c0 1 .1 2.1.3 3a1 1 0 01-.27.9l-2.2 2.2z"/></svg>
-                            <a href="tel:+441234567890" class="hover:text-white">+44 123 456 7890</a>
-                        </li>
-                        <li class="flex items-center">
-                            <svg class="w-6 h-6 mr-3 text-blue-500" fill="currentColor" viewBox="0 0 24 24"><path d="M20 4H4a2 2 0 00-2 2v12a2 2 0 002 2h16a2 2 0 002-2V6a2 2 0 00-2-2zm0 4l-8 5-8-5V6l8 5 8-5v2z"/></svg>
-                            <a href="mailto:support@footballtix.com" class="hover:text-white">support@footballtix.com</a>
-                        </li>
-                    </ul>
-                </div>
-            </div>
-            <div class="border-t border-gray-800 mt-8 pt-8 text-center">
-                <p class="text-gray-400">&copy; 2024 FootballTix. All rights reserved.</p>
-            </div>
-        </div>
-    </footer>
+    <footer></footer>
 
 </body>
 </html>

@@ -34,13 +34,17 @@ public class CorsConfig {
                                 "X-Requested-With",
                                 "Accept",
                                 "Origin",
+                                "Idempotency-Key",
+                                "X-Request-Id",
                                 "Access-Control-Request-Method",
                                 "Access-Control-Request-Headers"));
 
                 configuration.setExposedHeaders(Arrays.asList(
                                 "Access-Control-Allow-Origin",
                                 "Access-Control-Allow-Credentials",
-                                "Authorization"));
+                                "Authorization",
+                                "X-Request-Id",
+                                "X-Idempotent-Replayed"));
 
                 configuration.setAllowCredentials(true);
                 configuration.setMaxAge(1800L);

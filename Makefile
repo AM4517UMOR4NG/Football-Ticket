@@ -1,4 +1,4 @@
-.PHONY: help run test build audit lint-js check docker-up docker-down clean
+.PHONY: help run test test-postgres coverage build audit lint-js check docker-up docker-down clean
 
 MVNW := ./mvnw
 
@@ -8,8 +8,14 @@ help: ## Show available developer tasks
 run: ## Run FootballTix locally via Spring Boot Maven Wrapper
 	$(MVNW) spring-boot:run
 
-test: ## Run full JUnit and Spring Boot integration test suite
+test: ## Run full JUnit and Spring Boot integration test suite (H2 + Flyway + JaCoCo)
 	$(MVNW) -B test
+
+test-postgres: ## Run full integration test suite against PostgreSQL 16 (requires local Postgres)
+	$(MVNW) -B test -Dspring.profiles.active=postgres
+
+coverage: test ## Generate JaCoCo HTML & XML coverage report under target/site/jacoco/
+	@echo "Coverage report generated at target/site/jacoco/index.html"
 
 build: ## Build runnable Spring Boot JAR (skipping tests)
 	$(MVNW) -B package -DskipTests

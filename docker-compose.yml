@@ -46,6 +46,12 @@ services:
       MIDTRANS_IS_PRODUCTION: "${MIDTRANS_IS_PRODUCTION:-false}"
       PAYMENT_ALLOW_SIMULATION: "${PAYMENT_ALLOW_SIMULATION:-false}"
       TRUST_PROXY_HEADERS: "${TRUST_PROXY_HEADERS:-false}"
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://localhost:8080/actuator/health >/dev/null || exit 1"]
+      interval: 30s
+      timeout: 5s
+      start_period: 45s
+      retries: 3
     restart: unless-stopped
 
 volumes:

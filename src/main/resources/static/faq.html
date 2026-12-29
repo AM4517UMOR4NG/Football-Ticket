@@ -15,70 +15,7 @@
 
 <body class="bg-gray-50 font-montserrat">
        <!-- Navigation -->
-       <nav class="bg-white shadow-lg sticky top-0 z-50">
-        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-            <div class="flex justify-between h-16">
-                <div class="flex items-center">
-                    <div class="flex-shrink-0 flex items-center">
-                        <svg class="h-8 w-8 text-blue-700" fill="currentColor" viewBox="0 0 24 24">
-                            <path
-                                d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm0 18c-4.41 0-8-3.59-8-8s3.59-8 8-8 8 3.59 8 8-3.59 8-8 8zm-2-3.5l6-4.5-6-4.5v9z">
-                            </path>
-                        </svg>
-                        <span class="ml-2 text-xl font-bold text-gray-900">FootballTix</span>
-                    </div>
-                </div>
-                <div class="flex items-center space-x-4">
-                    <div class="hidden md:flex items-center space-x-4">
-                        <a href="index.html"
-                            class="px-3 py-2 rounded-md text-sm font-medium text-gray-500 hover:text-blue-700">Home</a>
-                        <a href="events.html"
-                            class="px-3 py-2 rounded-md text-sm font-medium text-gray-500 hover:text-blue-700">Matches</a>
-                        <a href="bookings.html"
-                            class="px-3 py-2 rounded-md text-sm font-medium text-gray-500 hover:text-blue-700">My
-                            Bookings</a>
-                        <a href="leagues.html"
-                            class="px-3 py-2 rounded-md text-sm font-medium text-gray-900 hover:text-blue-700">Leagues</a>
-                        <a href="profile.html" id="profile-link"
-                            class="px-3 py-2 rounded-md text-sm font-medium text-gray-500 hover:text-blue-700 hidden">Profile</a>
-                        <a href="admin-dashboard.html" id="admin-link"
-                            class="px-3 py-2 rounded-md text-sm font-medium text-orange-600 font-bold hidden">Admin
-                            Dashboard</a>
-                        <a href="admin-profile.html" id="admin-profile-link"
-                            class="px-3 py-2 rounded-md text-sm font-medium text-orange-500 hover:text-orange-700 hidden">Admin
-                            Profile</a>
-                        <a href="#" id="logout-link"
-                            class="px-3 py-2 rounded-md text-sm font-medium text-red-600 font-semibold hidden"
-                            onclick="handleLogout()">Logout</a>
-                </div>
-            </div>
-        </div>
-        <!-- Mobile menu -->
-        <div id="mobile-menu" class="mobile-menu md:hidden bg-white shadow-lg hidden">
-            <div class="px-2 pt-2 pb-3 space-y-1 sm:px-3">
-                <a href="index.html"
-                    class="block px-3 py-2 rounded-md text-base font-medium text-blue-700 bg-blue-50">Home</a>
-                <a href="events.html"
-                    class="block px-3 py-2 rounded-md text-base font-medium text-gray-600 hover:bg-gray-50">Matches</a>
-                <a href="bookings.html"
-                    class="block px-3 py-2 rounded-md text-base font-medium text-gray-600 hover:bg-gray-50">My
-                    Bookings</a>
-                <a href="leagues.html"
-                    class="block px-3 py-2 rounded-md text-base font-medium text-gray-600 hover:bg-gray-50">Leagues</a>
-                <a href="profile.html" id="profile-mobile-link"
-                    class="block px-3 py-2 rounded-md text-base font-medium text-gray-500 hover:text-blue-700 hidden">Profile</a>
-                <a href="admin-dashboard.html" id="admin-mobile-link"
-                    class="block px-3 py-2 rounded-md text-base font-medium text-orange-600 font-bold hidden">Admin
-                    Dashboard</a>
-                <a href="admin-profile.html" id="admin-profile-mobile-link"
-                    class="block px-3 py-2 rounded-md text-base font-medium text-orange-500 hover:text-orange-700 hidden">Admin
-                    Profile</a>
-                <a href="#" id="logout-mobile-link"
-                    class="block px-3 py-2 rounded-md text-base font-medium text-red-600 font-semibold hidden"
-                    onclick="handleLogout()">Logout</a>
-            </div>
-        </div>
-    </nav>
+       <nav></nav>
     <!-- Hero Section -->
     <div class="bg-gradient-to-r from-blue-600 to-blue-800 text-white py-16">
         <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
@@ -354,54 +291,7 @@
     </div>
 
     <!-- Footer -->
-    <footer class="bg-gray-900 text-white py-12">
-        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-            <div class="grid grid-cols-1 md:grid-cols-4 gap-8">
-                <div>
-                    <h3 class="text-lg font-semibold mb-4">FootballTix</h3>
-                    <p class="text-gray-400">Your trusted partner for football ticketing worldwide.</p>
-                </div>
-                <div>
-                    <h4 class="text-md font-semibold mb-4">Quick Links</h4>
-                    <ul class="space-y-2 text-gray-400">
-                        <li><a href="index.html" class="hover:text-white">Home</a></li>
-                        <li><a href="events.html" class="hover:text-white">Matches</a></li>
-                        <li><a href="leagues.html" class="hover:text-white">Leagues</a></li>
-                        <li><a href="about.html" class="hover:text-white">About</a></li>
-                    </ul>
-                </div>
-                <div>
-                    <h4 class="text-md font-semibold mb-4">Support</h4>
-                    <ul class="space-y-2 text-gray-400">
-                        <li><a href="faq.html" class="hover:text-white">FAQ</a></li>
-                        <li><a href="terms.html" class="hover:text-white">Terms & Conditions</a></li>
-                        <li><a href="#" class="hover:text-white">Privacy Policy</a></li>
-                        <li><a href="#" class="hover:text-white">Contact</a></li>
-                    </ul>
-                </div>
-                <div>
-                    <h4 class="text-md font-semibold mb-4">Contact</h4>
-                    <ul class="space-y-3 text-gray-400">
-                        <li class="flex items-center">
-                            <svg class="w-6 h-6 mr-3 text-blue-500" fill="currentColor" viewBox="0 0 24 24"><path d="M12 2C8.1 2 4.7 4.1 3 7.6c-.2.5-.1 1 .3 1.4l1.7 1.7c.4.4.4 1 0 1.4l-1.7 1.7c-.3.3-.5.8-.4 1.3C4.8 20 8.1 22 12 22c4 0 7.3-2 8.8-5.6.1-.5 0-1-.4-1.3l-1.7-1.7c-.4-.4-.4-1 0-1.4L20.4 9c.4-.4.5-.9.3-1.4C19.3 4.1 15.9 2 12 2z"/></svg>
-                            <a href="https://www.google.com/maps/search/?api=1&query=123+Stadium+Street,+London,+UK" target="_blank" rel="noopener noreferrer" class="hover:text-white">123 Stadium Street, London, UK</a>
-                        </li>
-                        <li class="flex items-center">
-                            <svg class="w-6 h-6 mr-3 text-blue-500" fill="currentColor" viewBox="0 0 24 24"><path d="M6.62 10.79a15.05 15.05 0 006.6 6.6l2.2-2.2a1 1 0 01.9-.27c1 .2 2 .3 3 .3a1 1 0 011 1v3a1 1 0 01-1 1C9.07 21.5 2.5 14.93 2.5 6a1 1 0 011-1h3a1 1 0 011 1c0 1 .1 2.1.3 3a1 1 0 01-.27.9l-2.2 2.2z"/></svg>
-                            <a href="tel:+441234567890" class="hover:text-white">+44 123 456 7890</a>
-                        </li>
-                        <li class="flex items-center">
-                            <svg class="w-6 h-6 mr-3 text-blue-500" fill="currentColor" viewBox="0 0 24 24"><path d="M20 4H4a2 2 0 00-2 2v12a2 2 0 002 2h16a2 2 0 002-2V6a2 2 0 00-2-2zm0 4l-8 5-8-5V6l8 5 8-5v2z"/></svg>
-                            <a href="mailto:support@footballtix.com" class="hover:text-white">support@footballtix.com</a>
-                        </li>
-                    </ul>
-                </div>
-            </div>
-            <div class="border-t border-gray-800 mt-8 pt-8 text-center text-gray-400">
-                <p>&copy; 2024 FootballTix. All rights reserved.</p>
-            </div>
-        </div>
-    </footer>
+    <footer></footer>
 
     <script src="js/faq.js"></script>
 </body>
