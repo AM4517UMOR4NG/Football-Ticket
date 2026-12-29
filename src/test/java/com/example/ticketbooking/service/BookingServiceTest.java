@@ -84,7 +84,7 @@ class BookingServiceTest {
     }
 
     @Test
-    void createBookingReservesSeatsAndGeneratesSnapToken() {
+    void createBookingReservesSeatsAndGeneratesSnapToken() throws Exception {
         User user = sampleUser(1L);
         Event event = sampleEvent(10L, 20);
         BookingRequestDTO req = new BookingRequestDTO();
