@@ -63,6 +63,9 @@ public class Booking {
     @Column(name = "checked_in_by")
     private String checkedInBy;
 
+    @Column(name = "idempotency_key", length = 128)
+    private String idempotencyKey;
+
     public enum BookingStatus {
         PENDING, CONFIRMED, CANCELLED, COMPLETED
     }

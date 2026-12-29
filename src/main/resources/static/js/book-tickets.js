@@ -26,6 +26,14 @@ const adminPanel = document.getElementById('admin-slide-panel');
 let allEvents = [];
 let selectedEvent = null;
 let currentTicketCount = 1;
+let pendingIdempotencyKey = null;
+
+function generateIdempotencyKey() {
+    if (window.crypto && typeof window.crypto.randomUUID === 'function') {
+        return 'bk-' + window.crypto.randomUUID();
+    }
+    return 'bk-' + Date.now() + '-' + Math.random().toString(36).slice(2, 12);
+}
 
 // Initialize the page
 document.addEventListener('DOMContentLoaded', function () {
@@ -286,6 +294,7 @@ function selectEvent(eventId) {
 
     selectedEvent = event;
     currentTicketCount = 1;
+    pendingIdempotencyKey = null;
 
     updateEventSelection();
     updateBookingSummary();
@@ -336,6 +345,7 @@ function setupEventListeners() {
         decreaseTickets.addEventListener('click', () => {
             if (currentTicketCount > 1) {
                 currentTicketCount--;
+                pendingIdempotencyKey = null;
                 updateTicketCount();
             }
         });
@@ -346,6 +356,7 @@ function setupEventListeners() {
             const maxAllowed = Math.min(10, Number(selectedEvent?.availableSeats ?? selectedEvent?.totalSeats ?? 10));
             if (currentTicketCount < maxAllowed) {
                 currentTicketCount++;
+                pendingIdempotencyKey = null;
                 updateTicketCount();
             }
         });
@@ -413,11 +424,16 @@ async function handleConfirmBooking() {
             numberOfTickets: currentTicketCount
         };
 
+        if (!pendingIdempotencyKey) {
+            pendingIdempotencyKey = generateIdempotencyKey();
+        }
+
         const response = await fetch(`${API_BASE_URL}/bookings`, {
             method: 'POST',
             headers: {
                 'Authorization': `Bearer ${token}`,
-                'Content-Type': 'application/json'
+                'Content-Type': 'application/json',
+                'Idempotency-Key': pendingIdempotencyKey
             },
             body: JSON.stringify(bookingData)
         });
@@ -429,6 +445,7 @@ async function handleConfirmBooking() {
         }
 
         const booking = await response.json();
+        pendingIdempotencyKey = null;
 
         // Check if we got a Snap token for Midtrans payment
         if (booking.snapToken && window.snap && typeof window.snap.pay === 'function') {

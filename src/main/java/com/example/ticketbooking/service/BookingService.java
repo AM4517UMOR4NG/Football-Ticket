@@ -52,8 +52,19 @@ public class BookingService {
     @Value("${app.bookings.pending-ttl-minutes:30}")
     private long pendingTtlMinutes;
 
+    private static final java.util.regex.Pattern IDEMPOTENCY_KEY_PATTERN =
+            java.util.regex.Pattern.compile("^[A-Za-z0-9._:-]{8,128}$");
+
+    public record BookingCreationResult(BookingResponseDTO booking, boolean replayed) {}
+
     @Transactional
     public BookingResponseDTO createBooking(BookingRequestDTO requestDTO, Long userId) {
+        return createBookingWithIdempotency(requestDTO, userId, null).booking();
+    }
+
+    @Transactional
+    public BookingCreationResult createBookingWithIdempotency(
+            BookingRequestDTO requestDTO, Long userId, String rawIdempotencyKey) {
         if (requestDTO == null) {
             throw new IllegalArgumentException("Booking request is required");
         }
@@ -65,8 +76,30 @@ public class BookingService {
             throw new IllegalArgumentException("Number of tickets must be between 1 and 10");
         }
 
+        String idempotencyKey = normalizeIdempotencyKey(rawIdempotencyKey);
+
         User user = userRepository.findById(userId)
                 .orElseThrow(() -> new IllegalArgumentException("User not found"));
+
+        // Fast-path idempotent replay (checked before pending cap and before acquiring row locks)
+        if (idempotencyKey != null) {
+            java.util.Optional<Booking> existing = bookingRepository.findByUser_IdAndIdempotencyKey(userId, idempotencyKey);
+            if (existing.isPresent()) {
+                return verifyAndReplayIdempotentBooking(existing.get(), requestDTO);
+            }
+        }
+
+        Event event = eventRepository.findByIdForUpdate(requestDTO.getEventId())
+                .orElseThrow(() -> new IllegalArgumentException("Event not found"));
+
+        // Re-check after acquiring the event row lock to handle concurrent identical retries without duplicate inserts
+        if (idempotencyKey != null) {
+            java.util.Optional<Booking> existingAfterLock =
+                    bookingRepository.findByUser_IdAndIdempotencyKey(userId, idempotencyKey);
+            if (existingAfterLock.isPresent()) {
+                return verifyAndReplayIdempotentBooking(existingAfterLock.get(), requestDTO);
+            }
+        }
 
         if (maxPendingPerUser > 0) {
             long currentPending = bookingRepository.countByUser_IdAndStatus(userId, Booking.BookingStatus.PENDING);
@@ -76,9 +109,6 @@ public class BookingService {
                                 + "). Please complete or cancel an existing reservation first.");
             }
         }
-
-        Event event = eventRepository.findByIdForUpdate(requestDTO.getEventId())
-                .orElseThrow(() -> new IllegalArgumentException("Event not found"));
 
         if (event.getStatus() != Event.EventStatus.ACTIVE) {
             throw new IllegalArgumentException("Event is not active for booking");
@@ -98,10 +128,11 @@ public class BookingService {
                 event.getPrice().multiply(java.math.BigDecimal.valueOf(requestDTO.getNumberOfTickets())));
         booking.setStatus(Booking.BookingStatus.PENDING);
         booking.setBookingReference(generateBookingReference());
+        booking.setIdempotencyKey(idempotencyKey);
 
         event.setAvailableSeats(event.getAvailableSeats() - requestDTO.getNumberOfTickets());
         eventRepository.save(event);
-        bookingRepository.save(booking);
+        bookingRepository.saveAndFlush(booking);
 
         // Create Midtrans Snap token only if gateway is configured
         BookingResponseDTO dto = mapToDto(booking);
@@ -118,7 +149,43 @@ public class BookingService {
             }
         }
 
-        return dto;
+        return new BookingCreationResult(dto, false);
+    }
+
+    @Transactional(readOnly = true)
+    public BookingCreationResult replayIdempotentBooking(
+            BookingRequestDTO requestDTO, Long userId, String rawIdempotencyKey) {
+        String key = normalizeIdempotencyKey(rawIdempotencyKey);
+        if (key == null) {
+            throw new com.example.ticketbooking.exception.IdempotencyConflictException(
+                    "Duplicate booking conflict detected");
+        }
+        Booking existing = bookingRepository.findByUser_IdAndIdempotencyKey(userId, key)
+                .orElseThrow(() -> new com.example.ticketbooking.exception.IdempotencyConflictException(
+                        "Idempotency-Key conflict detected"));
+        return verifyAndReplayIdempotentBooking(existing, requestDTO);
+    }
+
+    private String normalizeIdempotencyKey(String rawKey) {
+        if (rawKey == null || rawKey.isBlank()) {
+            return null;
+        }
+        String trimmed = rawKey.trim();
+        if (!IDEMPOTENCY_KEY_PATTERN.matcher(trimmed).matches()) {
+            throw new IllegalArgumentException(
+                    "Invalid Idempotency-Key header: must be 8-128 characters using letters, digits, '.', '_', ':', or '-'");
+        }
+        return trimmed;
+    }
+
+    private BookingCreationResult verifyAndReplayIdempotentBooking(Booking existing, BookingRequestDTO requestDTO) {
+        Long existingEventId = existing.getEvent() != null ? existing.getEvent().getId() : null;
+        if (!java.util.Objects.equals(existingEventId, requestDTO.getEventId())
+                || !java.util.Objects.equals(existing.getNumberOfTickets(), requestDTO.getNumberOfTickets())) {
+            throw new com.example.ticketbooking.exception.IdempotencyConflictException(
+                    "Idempotency-Key was already used with a different booking payload");
+        }
+        return new BookingCreationResult(mapToDto(existing), true);
     }
 
     /**
