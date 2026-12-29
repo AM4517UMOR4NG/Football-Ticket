@@ -15,6 +15,7 @@ const totalSpent = document.getElementById('total-spent');
 
 // Filter buttons
 const allFilter = document.getElementById('all-filter');
+const pendingFilter = document.getElementById('pending-filter');
 const confirmedFilter = document.getElementById('confirmed-filter');
 const cancelledFilter = document.getElementById('cancelled-filter');
 const completedFilter = document.getElementById('completed-filter');
@@ -52,6 +53,28 @@ document.addEventListener('DOMContentLoaded', function () {
     initializeBookingsPage();
 });
 
+async function initMidtransSnapForBookings() {
+    try {
+        const res = await fetch(`${API_BASE_URL}/payments/client-key`);
+        if (!res.ok) return;
+        const data = await res.json();
+        if (!data.configured || !data.clientKey || document.querySelector('script[data-midtrans-snap="true"]')) return;
+        await new Promise(resolve => {
+            const script = document.createElement('script');
+            script.src = data.isProduction
+                ? 'https://app.midtrans.com/snap/snap.js'
+                : 'https://app.sandbox.midtrans.com/snap/snap.js';
+            script.setAttribute('data-client-key', data.clientKey);
+            script.setAttribute('data-midtrans-snap', 'true');
+            script.onload = resolve;
+            script.onerror = resolve;
+            document.head.appendChild(script);
+        });
+    } catch (_) {
+        // Payment gateway optional in local dev
+    }
+}
+
 async function initializeBookingsPage() {
     try {
         const token = localStorage.getItem('accessToken');
@@ -63,7 +86,7 @@ async function initializeBookingsPage() {
         updateNavigation();
         await Promise.all([
             loadBookings(),
-            loadBookingEvents()
+            initMidtransSnapForBookings()
         ]);
 
         setupEventListeners();
@@ -467,11 +490,11 @@ function displayBookings(bookings) {
                 </div>
                 
                 <div class="flex items-center justify-between mb-4">
-                    <div class="text-3xl font-bold text-green-600">Rp ${new Intl.NumberFormat('id-ID').format(booking.totalAmount || 0)}</div>
-                    <div class="text-sm text-gray-500">total paid</div>
+                    <div class="text-3xl font-bold ${booking.status === 'CANCELLED' ? 'text-gray-400 line-through' : 'text-green-600'}">Rp ${new Intl.NumberFormat('id-ID').format(booking.totalAmount || 0)}</div>
+                    <div class="text-sm text-gray-500">${booking.status === 'PENDING' ? 'amount due' : booking.status === 'CANCELLED' ? 'cancelled' : 'total paid'}</div>
                 </div>
                 
-                <div class="flex space-x-3">
+                <div class="flex flex-wrap gap-2">
                     ${booking.status === 'CONFIRMED' ? `
                         <button onclick="viewTicket('${safeRef}')" 
                                 class="flex-1 bg-gradient-to-r from-green-600 to-green-700 hover:from-green-700 hover:to-green-800 text-white px-4 py-3 rounded-lg font-medium transition-all duration-200 transform hover:scale-105">
@@ -482,10 +505,17 @@ function displayBookings(bookings) {
                             Cancel
                         </button>
                     ` : booking.status === 'PENDING' ? `
-                        <button onclick="viewBookingDetails('${safeRef}')" 
-                                class="flex-1 bg-emerald-600 hover:bg-emerald-700 shadow-lg hover:shadow-sm text-white px-4 py-3 rounded-lg font-medium transition-all duration-200">
-                            View Details
-                        </button>
+                        ${booking.snapToken ? `
+                            <button onclick="resumePayment('${safeRef}')" 
+                                    class="flex-1 bg-emerald-600 hover:bg-emerald-700 shadow-lg hover:shadow-sm text-white px-4 py-3 rounded-lg font-semibold transition-all duration-200">
+                                Pay Now
+                            </button>
+                        ` : `
+                            <button onclick="viewBookingDetails('${safeRef}')" 
+                                    class="flex-1 bg-emerald-600 hover:bg-emerald-700 shadow-lg hover:shadow-sm text-white px-4 py-3 rounded-lg font-medium transition-all duration-200">
+                                View Details
+                            </button>
+                        `}
                         <button onclick="cancelBooking(${Number(booking.id)})" 
                                 class="px-4 py-3 border-2 border-red-600 text-red-600 hover:bg-red-50 rounded-lg font-medium transition-all duration-200">
                             Cancel
@@ -496,9 +526,9 @@ function displayBookings(bookings) {
                             View Details
                         </button>
                     ` : `
-                        <button onclick="viewBookingDetails('${safeRef}')" 
-                                class="flex-1 bg-emerald-600 hover:bg-emerald-700 shadow-lg hover:shadow-sm  text-white px-4 py-3 rounded-lg font-medium transition-all duration-200">
-                            View Details
+                        <button onclick="viewTicket('${safeRef}')" 
+                                class="flex-1 bg-blue-600 hover:bg-blue-700 text-white px-4 py-3 rounded-lg font-medium transition-all duration-200">
+                            View Ticket
                         </button>
                     `}
                 </div>
@@ -508,9 +538,55 @@ function displayBookings(bookings) {
     }).join('');
 }
 
+async function resumePayment(bookingReference) {
+    const booking = allBookings.find(b => b.bookingReference === bookingReference);
+    if (!booking || !booking.snapToken) {
+        showError('Payment session token unavailable. Please pay at the counter or create a new booking.');
+        return;
+    }
+    const token = localStorage.getItem('accessToken');
+    if (!window.snap || typeof window.snap.pay !== 'function') {
+        await initMidtransSnapForBookings();
+    }
+    if (!window.snap || typeof window.snap.pay !== 'function') {
+        showError('Midtrans Snap payment widget could not be loaded. Please refresh and try again.');
+        return;
+    }
+    const syncOrder = async (orderId) => {
+        try {
+            await fetch(`${API_BASE_URL}/payments/sync-status/${encodeURIComponent(orderId || bookingReference)}`, {
+                method: 'POST',
+                headers: token ? { 'Authorization': `Bearer ${token}` } : {}
+            });
+        } catch (_) {}
+        await loadBookings();
+    };
+    window.snap.pay(booking.snapToken, {
+        onSuccess: async result => {
+            await syncOrder(result?.order_id || bookingReference);
+            showSuccess('Payment confirmed! Your digital QR pass is ready.');
+        },
+        onPending: async result => {
+            await syncOrder(result?.order_id || bookingReference);
+            showSuccess('Payment is still pending verification.');
+        },
+        onError: async result => {
+            if (result?.order_id) await syncOrder(result.order_id);
+            showError('Payment failed. Please try again.');
+        },
+        onClose: async () => {
+            await syncOrder(bookingReference);
+        }
+    });
+}
+
 function setupEventListeners() {
     if (allFilter) {
         allFilter.addEventListener('click', () => setFilter('all'));
+    }
+
+    if (pendingFilter) {
+        pendingFilter.addEventListener('click', () => setFilter('pending'));
     }
 
     if (confirmedFilter) {
@@ -537,22 +613,24 @@ function setupEventListeners() {
 function setFilter(filter) {
     currentFilter = filter;
 
-    const filterButtons = [allFilter, confirmedFilter, cancelledFilter, completedFilter];
-    const filterNames = ['all', 'confirmed', 'cancelled', 'completed'];
+    const filterButtons = [allFilter, pendingFilter, confirmedFilter, completedFilter, cancelledFilter];
+    const filterNames = ['all', 'pending', 'confirmed', 'completed', 'cancelled'];
 
     filterButtons.forEach((btn, index) => {
         if (btn) {
             if (filterNames[index] === filter) {
-                btn.className = 'px-4 py-2 bg-blue-700 text-white rounded-lg text-sm font-medium';
+                btn.className = 'px-5 py-2 bg-white text-blue-700 rounded-full text-sm font-bold shadow-sm transition-all duration-300';
             } else {
-                btn.className = 'px-4 py-2 bg-gray-200 text-gray-700 rounded-lg text-sm font-medium';
+                btn.className = 'px-5 py-2 text-gray-500 hover:text-gray-700 rounded-full text-sm font-medium transition-all duration-300';
             }
         }
     });
 
     let filteredBookings = allBookings;
 
-    if (filter === 'confirmed') {
+    if (filter === 'pending') {
+        filteredBookings = allBookings.filter(booking => booking.status === 'PENDING');
+    } else if (filter === 'confirmed') {
         filteredBookings = allBookings.filter(booking => booking.status === 'CONFIRMED');
     } else if (filter === 'cancelled') {
         filteredBookings = allBookings.filter(booking => booking.status === 'CANCELLED');
@@ -568,12 +646,12 @@ function setViewMode(mode) {
 
     if (mode === 'grid') {
         bookingsGrid.className = 'grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-8';
-        gridViewBtn.className = 'px-4 py-2 bg-blue-700 text-white rounded-lg text-sm font-medium';
-        listViewBtn.className = 'px-4 py-2 bg-gray-200 text-gray-700 rounded-lg text-sm font-medium';
+        gridViewBtn.className = 'px-5 py-2 bg-white text-blue-700 rounded-full text-sm font-bold shadow-sm transition-all duration-300';
+        listViewBtn.className = 'px-5 py-2 text-gray-500 hover:text-gray-700 rounded-full text-sm font-medium transition-all duration-300';
     } else {
         bookingsGrid.className = 'space-y-6';
-        gridViewBtn.className = 'px-4 py-2 bg-gray-200 text-gray-700 rounded-lg text-sm font-medium';
-        listViewBtn.className = 'px-4 py-2 bg-blue-700 text-white rounded-lg text-sm font-medium';
+        gridViewBtn.className = 'px-5 py-2 text-gray-500 hover:text-gray-700 rounded-full text-sm font-medium transition-all duration-300';
+        listViewBtn.className = 'px-5 py-2 bg-white text-blue-700 rounded-full text-sm font-bold shadow-sm transition-all duration-300';
     }
 }
 
@@ -584,7 +662,6 @@ async function cancelBooking(bookingId) {
 
     try {
         const token = localStorage.getItem('accessToken');
-        const userId = localStorage.getItem('userId');
 
         const response = await fetch(`${API_BASE_URL}/bookings/${bookingId}/cancel`, {
             method: 'POST',
@@ -595,7 +672,8 @@ async function cancelBooking(bookingId) {
         });
 
         if (!response.ok) {
-            throw new Error('Failed to cancel booking');
+            const errData = await response.json().catch(() => ({}));
+            throw new Error(errData.detail || errData.error || errData.message || 'Failed to cancel booking');
         }
 
         await loadBookings();
@@ -603,7 +681,7 @@ async function cancelBooking(bookingId) {
 
     } catch (error) {
         console.error('Error cancelling booking:', error);
-        showError('Failed to cancel booking. Please try again.');
+        showError(error.message || 'Failed to cancel booking. Please try again.');
     }
 }
 
@@ -1171,7 +1249,7 @@ function showSuccess(message) {
             <svg class="w-5 h-5 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                 <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7"></path>
             </svg>
-            ${message}
+            ${escapeHtml(message)}
         </div>
     `;
     document.body.appendChild(notification);
@@ -1218,7 +1296,7 @@ style.textContent = `
     }
     
     .status-completed {
-        background-color: #6b7280;
+        background-color: #2563eb;
     }
     
     .status-pending {
@@ -1237,56 +1315,4 @@ style.textContent = `
 `;
 document.head.appendChild(style);
 
-// Admin dashboard access control and league loading
-function checkAdminDashboardAccess() {
-    const userRole = localStorage.getItem('userRole');
-    if (window.location.pathname.endsWith('admin-dashboard.html')) {
-        if (userRole !== 'ADMIN') {
-            window.location.href = 'index.html';
-            return;
-        }
-        loadAdminLeagues();
-    }
-}
-
-async function loadAdminLeagues() {
-    const leaguesTable = document.getElementById('admin-leagues-table');
-    const leaguesTbody = document.getElementById('admin-leagues-tbody');
-    if (!leaguesTable || !leaguesTbody) return;
-
-    leaguesTbody.innerHTML = '<tr><td colspan="6" class="text-center py-4">Loading...</td></tr>';
-
-    try {
-        const token = localStorage.getItem('accessToken');
-        const response = await fetch(`${API_BASE_URL}/leagues`, {
-            headers: token ? { 'Authorization': `Bearer ${token}` } : {}
-        });
-
-        if (!response.ok) throw new Error('Failed to fetch leagues');
-
-        const leagues = await response.json();
-
-        if (leagues.length === 0) {
-            leaguesTbody.innerHTML = '<tr><td colspan="6" class="text-center py-4">No leagues found.</td></tr>';
-            return;
-        }
-
-        leaguesTbody.innerHTML = leagues.map(l => `
-            <tr class="hover:bg-gray-50">
-                <td class="px-4 py-2">${escapeHtml(l.id)}</td>
-                <td class="px-4 py-2">${escapeHtml(l.name)}</td>
-                <td class="px-4 py-2">${escapeHtml(l.country)}</td>
-                <td class="px-4 py-2">
-                    <span class="px-2 py-1 rounded-full text-xs ${l.status === 'ACTIVE' ? 'bg-green-100 text-green-800' : 'bg-gray-100 text-gray-800'}">
-                        ${escapeHtml(l.status)}
-                    </span>
-                </td>
-                <td class="px-4 py-2">${escapeHtml(l.foundedYear)}</td>
-                <td class="px-4 py-2">${escapeHtml(l.totalTeams)}</td>
-            </tr>
-        `).join('');
-    } catch (err) {
-        leaguesTbody.innerHTML = `<tr><td colspan="6" class="text-center py-4 text-red-600">Error: ${escapeHtml(err.message)}</td></tr>`;
-    }
-}
 

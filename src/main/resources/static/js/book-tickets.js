@@ -248,8 +248,11 @@
             });
 
             if (!res.ok) {
-                const body = await res.json().catch(() => ({}));
-                throw new Error(body.message || body.error || `Booking failed (HTTP ${res.status})`);
+                const rawText = await res.text().catch(() => '');
+                let parsed = {};
+                try { parsed = rawText ? JSON.parse(rawText) : {}; } catch (_) {}
+                const msg = parsed.message || parsed.error || parsed.detail || rawText.trim() || `Booking failed (HTTP ${res.status})`;
+                throw new Error(msg);
             }
 
             const booking = await res.json();

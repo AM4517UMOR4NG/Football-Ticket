@@ -198,6 +198,7 @@
 
             const totalUsers = stats.totalUsers ?? 0;
             const activeUsers = stats.activeUsers ?? 0;
+            const cashierUsers = stats.cashierUsers ?? 0;
             const adminUsers = stats.adminUsers ?? 0;
             const activeEvents = stats.activeEvents ?? 0;
             const totalEvents = stats.totalEvents ?? 0;
@@ -206,9 +207,10 @@
             const confirmedBookings = stats.confirmedBookings ?? 0;
             const pendingBookings = stats.pendingBookings ?? 0;
             const cancelledBookings = stats.cancelledBookings ?? 0;
+            const maintenanceMode = Boolean(stats.maintenanceMode);
 
             document.getElementById('total-users').textContent = totalUsers.toLocaleString('id-ID');
-            document.getElementById('users-breakdown').textContent = `${activeUsers} Users · ${adminUsers} Admins`;
+            document.getElementById('users-breakdown').textContent = `${activeUsers} Users · ${cashierUsers} Cashiers · ${adminUsers} Admins`;
 
             document.getElementById('active-events').textContent = activeEvents.toLocaleString('id-ID');
             document.getElementById('events-breakdown').textContent = `${totalEvents} Total · ${upcomingEvents} Upcoming`;
@@ -216,8 +218,16 @@
             document.getElementById('total-revenue').textContent = formatIdr(stats.totalRevenue ?? 0);
             document.getElementById('bookings-breakdown').textContent = `${confirmedBookings} Confirmed · ${totalBookings} Total`;
 
-            document.getElementById('system-status').textContent = stats.systemStatus || 'Online';
+            document.getElementById('system-status').textContent = stats.systemStatus || (maintenanceMode ? 'Maintenance' : 'Online');
             document.getElementById('stats-updated-at').textContent = `Updated ${formatDateTime(stats.lastUpdated || new Date().toISOString())}`;
+
+            const maintenanceToggle = document.getElementById('maintenance-toggle');
+            const maintenanceBadge = document.getElementById('maintenance-status-text');
+            if (maintenanceToggle) maintenanceToggle.checked = maintenanceMode;
+            if (maintenanceBadge) {
+                maintenanceBadge.textContent = maintenanceMode ? 'Maintenance Active' : 'Operational';
+                maintenanceBadge.className = 'ft-status-badge ' + (maintenanceMode ? 'ft-badge-warning' : 'ft-badge-confirmed');
+            }
 
             document.getElementById('sidebar-pending-bookings').textContent = String(pendingBookings);
 
@@ -506,6 +516,17 @@
         }
     }
 
+    function clearSessionAndRedirectToLogin(delayMs = 1400) {
+        setTimeout(() => {
+            ['accessToken', 'jwtToken', 'refreshToken', 'userId', 'username', 'userRole', 'userData', 'loginTime', 'sessionExpiry']
+                .forEach(k => {
+                    try { localStorage.removeItem(k); } catch (_) {}
+                    try { sessionStorage.removeItem(k); } catch (_) {}
+                });
+            window.location.href = 'login.html';
+        }, delayMs);
+    }
+
     async function handleAdminPasswordChange(e) {
         e.preventDefault();
         const currentPassword = document.getElementById('admin-current-password').value;
@@ -537,7 +558,8 @@
                 throw new Error(data.error || 'Failed to update password');
             }
             document.getElementById('admin-password-form').reset();
-            showToast(data.message || 'Admin password updated.', 'success');
+            showToast(data.message || 'Admin password updated. Redirecting to sign in...', 'success');
+            clearSessionAndRedirectToLogin();
         } catch (err) {
             if (err.message !== 'Unauthorized' && err.message !== 'Forbidden') {
                 showToast(err.message || 'Unable to change password', 'error');
@@ -551,6 +573,7 @@
         const checkbox = e.target;
         const enabled = checkbox.checked;
         const statusBadge = document.getElementById('maintenance-status-text');
+        const sysStatusEl = document.getElementById('system-status');
 
         try {
             const response = await apiRequest('/api/admin/system/maintenance', {
@@ -565,6 +588,9 @@
                 statusBadge.textContent = enabled ? 'Maintenance Active' : 'Operational';
                 statusBadge.className = 'ft-status-badge ' + (enabled ? 'ft-badge-warning' : 'ft-badge-confirmed');
             }
+            if (sysStatusEl) {
+                sysStatusEl.textContent = data.systemStatus || (enabled ? 'Maintenance' : 'Online');
+            }
             showToast(data.message || `Maintenance mode ${enabled ? 'enabled' : 'disabled'}.`, 'success');
         } catch (err) {
             checkbox.checked = !enabled;
@@ -575,7 +601,7 @@
     }
 
     async function handleForceLogoutAll() {
-        if (!confirm('Force logout all user sessions across the platform?')) {
+        if (!confirm('Force logout all user sessions across the platform? Your own session will also require re-login.')) {
             return;
         }
 
@@ -590,7 +616,8 @@
                 throw new Error(data.error || 'Failed to execute force logout');
             }
             const affected = data.affectedUsers !== undefined ? ` (${data.affectedUsers} accounts)` : '';
-            showToast(`${data.message || 'Global logout executed'}${affected}.`, 'success');
+            showToast(`${data.message || 'Global logout executed'}${affected}. Redirecting to sign in...`, 'success');
+            clearSessionAndRedirectToLogin();
         } catch (err) {
             if (err.message !== 'Unauthorized' && err.message !== 'Forbidden') {
                 showToast(err.message || 'Unable to force logout users', 'error');
